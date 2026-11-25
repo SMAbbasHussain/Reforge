@@ -1,0 +1,8 @@
+{
+  "name": "auth-sessions",
+  "version": "1.0.0",
+  "license": "MPL-2.0",
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  }
+}

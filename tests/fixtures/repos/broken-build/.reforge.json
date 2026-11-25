@@ -1,0 +1,11 @@
+{
+  "id": "repo-broken-build",
+  "owner": "fixtures",
+  "name": "search-index",
+  "description": "Search index and query filtering implementation for TypeScript services",
+  "license": "MIT",
+  "language": "TypeScript",
+  "topics": ["search", "index", "query"],
+  "stars": 51,
+  "url": "https://example.invalid/fixtures/broken-build"
+}

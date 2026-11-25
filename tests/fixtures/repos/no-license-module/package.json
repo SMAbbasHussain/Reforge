@@ -1,0 +1,7 @@
+{
+  "name": "notification-service",
+  "version": "0.4.0",
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  }
+}

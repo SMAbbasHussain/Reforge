@@ -1,0 +1,168 @@
+"""Build manifests, transformation records and source attribution (docs 11.5, 24)."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+
+from pydantic import BaseModel, ConfigDict, Field
+
+MANIFEST_VERSION = "1.0"
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+class _Model(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class SourceProvenance(_Model):
+    repository: str
+    commit_sha: str
+    license: str | None = None
+    extracted_paths: list[str] = Field(default_factory=list)
+
+
+class FileProvenance(_Model):
+    repository: str
+    commit_sha: str
+    original_path: str
+    destination_path: str
+    original_digest: str
+    result_digest: str
+    license_spdx: str | None = None
+
+
+class TransformationRecord(_Model):
+    repository: str
+    commit_sha: str
+    original_path: str
+    destination_path: str
+    original_digest: str
+    result_digest: str
+    transformation_type: str = "copy"
+    reason: str = ""
+    agent: str = "extraction-agent"
+    timestamp: datetime = Field(default_factory=_now)
+
+
+class AttributionRecord(_Model):
+    repository: str
+    commit_sha: str
+    license: str | None
+    files: list[str] = Field(default_factory=list)
+    notice_text: str = ""
+
+
+class ToolVersions(_Model):
+    reforge_version: str = "0.1.0"
+    analyzer_version: str = "1.0"
+    integration_agent_version: str = "1.0"
+    extraction_agent_version: str = "1.0"
+
+
+class ValidationSummary(_Model):
+    build_passed: bool = False
+    unit_tests_passed: bool = False
+    integration_tests_passed: bool = False
+    end_to_end_passed: bool = False
+    details: dict[str, str] = Field(default_factory=dict)
+
+
+class BuildManifest(_Model):
+    manifest_version: str = MANIFEST_VERSION
+    project_id: str
+    build_id: str
+    blueprint_version: int
+    target: dict[str, str] = Field(default_factory=dict)
+    sources: list[SourceProvenance] = Field(default_factory=list)
+    files: list[FileProvenance] = Field(default_factory=list)
+    transformations: list[TransformationRecord] = Field(default_factory=list)
+    attributions: list[AttributionRecord] = Field(default_factory=list)
+    tools: ToolVersions = Field(default_factory=ToolVersions)
+    validation: ValidationSummary = Field(default_factory=ValidationSummary)
+    dependency_lock_hashes: dict[str, str] = Field(default_factory=dict)
+    configuration_hash: str = ""
+    created_at: datetime = Field(default_factory=_now)
+
+
+def build_manifest(
+    *,
+    project_id: str,
+    build_id: str,
+    blueprint_version: int,
+    target: dict[str, str] | None = None,
+    files: list[FileProvenance] | None = None,
+    transformations: list[TransformationRecord] | None = None,
+    validation: ValidationSummary | None = None,
+    dependency_lock_hashes: dict[str, str] | None = None,
+    configuration_hash: str = "",
+) -> BuildManifest:
+    files = files or []
+    transformations = transformations or []
+    grouped: dict[tuple[str, str, str | None], SourceProvenance] = {}
+    attributions: list[AttributionRecord] = []
+    for record in files:
+        key = (record.repository, record.commit_sha, record.license_spdx)
+        source = grouped.setdefault(
+            key,
+            SourceProvenance(
+                repository=record.repository,
+                commit_sha=record.commit_sha,
+                license=record.license_spdx,
+            ),
+        )
+        source.extracted_paths.append(record.original_path)
+
+    by_repo: dict[tuple[str, str, str | None], list[str]] = {}
+    for record in files:
+        by_repo.setdefault((record.repository, record.commit_sha, record.license_spdx), []).append(
+            record.original_path
+        )
+    for (repository, commit, spdx), paths in sorted(by_repo.items()):
+        attributions.append(
+            AttributionRecord(
+                repository=repository,
+                commit_sha=commit,
+                license=spdx,
+                files=sorted(paths),
+                notice_text=f"{repository} @ {commit} ({spdx or 'license unknown'})",
+            )
+        )
+
+    return BuildManifest(
+        project_id=project_id,
+        build_id=build_id,
+        blueprint_version=blueprint_version,
+        target=target or {},
+        sources=sorted(grouped.values(), key=lambda source: source.repository),
+        files=files,
+        transformations=transformations,
+        attributions=attributions,
+        validation=validation or ValidationSummary(),
+        dependency_lock_hashes=dependency_lock_hashes or {},
+        configuration_hash=configuration_hash,
+    )
+
+
+def render_third_party_notices(manifest: BuildManifest) -> str:
+    """Generate THIRD_PARTY_NOTICES.md content; never strip attribution headers."""
+    lines = ["# Third-party notices", ""]
+    lines.append(
+        "This project contains source code extracted from the following repositories. "
+        "Original copyright and license notices are preserved with the extracted files."
+    )
+    lines.append("")
+    for attribution in manifest.attributions:
+        lines.append(f"## {attribution.repository}")
+        lines.append("")
+        lines.append(f"- Commit: `{attribution.commit_sha}`")
+        lines.append(f"- License: {attribution.license or 'not declared'}")
+        lines.append("- Extracted files:")
+        for path in attribution.files:
+            lines.append(f"  - `{path}`")
+        lines.append("")
+    if len(lines) == 3:
+        lines.append("No third-party source was extracted.")
+    return "\n".join(lines) + "\n"

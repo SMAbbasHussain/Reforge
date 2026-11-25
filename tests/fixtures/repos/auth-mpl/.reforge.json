@@ -1,0 +1,11 @@
+{
+  "id": "repo-auth-mpl",
+  "owner": "fixtures",
+  "name": "auth-sessions",
+  "description": "Session based authentication and OAuth callback handling for TypeScript backends",
+  "license": "MPL-2.0",
+  "language": "TypeScript",
+  "topics": ["authentication", "oauth", "session", "login"],
+  "stars": 133,
+  "url": "https://example.invalid/fixtures/auth-mpl"
+}

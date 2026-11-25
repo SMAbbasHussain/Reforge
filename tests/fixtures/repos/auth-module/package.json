@@ -1,0 +1,10 @@
+{
+  "name": "auth-module",
+  "version": "1.2.0",
+  "license": "MIT",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "node --test"
+  },
+  "dependencies": {}
+}

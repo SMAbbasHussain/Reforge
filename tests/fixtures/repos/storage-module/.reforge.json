@@ -1,0 +1,11 @@
+{
+  "id": "repo-storage-module",
+  "owner": "fixtures",
+  "name": "storage-module",
+  "description": "File upload and object storage adapter with signed download urls",
+  "license": "MIT",
+  "language": "TypeScript",
+  "topics": ["file", "upload", "storage", "attachment"],
+  "stars": 96,
+  "url": "https://example.invalid/fixtures/storage-module"
+}

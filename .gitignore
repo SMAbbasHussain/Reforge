@@ -1,0 +1,28 @@
+docs/
+.freebuff/
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+
+# Local state
+.env
+.env.local
+data/
+workspaces/
+*.sqlite
+*.db
+*.log

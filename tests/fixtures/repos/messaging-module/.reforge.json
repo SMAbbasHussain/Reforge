@@ -1,0 +1,11 @@
+{
+  "id": "repo-messaging-module",
+  "owner": "fixtures",
+  "name": "messaging-module",
+  "description": "Private chat and group messaging service with conversation history for TypeScript",
+  "license": "MIT",
+  "language": "TypeScript",
+  "topics": ["messaging", "chat", "conversation", "group chat"],
+  "stars": 180,
+  "url": "https://example.invalid/fixtures/messaging-module"
+}

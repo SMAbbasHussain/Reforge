@@ -1,0 +1,308 @@
+import type { Blueprint } from "./generated/blueprint";
+
+export type User = {
+  id: string;
+  email: string;
+  display_name: string;
+  account_status: string;
+  created_at: string;
+};
+
+export type Project = {
+  id: string;
+  name: string;
+  description: string;
+  status: string;
+  current_blueprint_version_id: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type BlueprintVersion = {
+  id: string;
+  project_id: string;
+  version: number;
+  schema_version: string;
+  is_material: boolean;
+  change_summary: { changed_sections?: string[]; material?: boolean };
+  document: Blueprint;
+  created_by: string;
+  created_at: string;
+};
+
+export type Approval = {
+  id: string;
+  project_id: string;
+  approval_type: string;
+  status: string;
+  decision: string | null;
+  payload: Record<string, unknown>;
+  subject_blueprint_version_id: string | null;
+  requested_at: string;
+  decided_at: string | null;
+  decision_comment: string | null;
+};
+
+export type Repository = {
+  id: string;
+  provider: string;
+  owner: string;
+  name: string;
+  canonical_url: string;
+  description: string;
+  license_spdx: string | null;
+  stars: number;
+  archived: boolean;
+  default_branch: string;
+};
+
+export type Candidate = {
+  id: string;
+  module_id: string;
+  repository_id: string;
+  decision: string;
+  rank: number;
+  scores: Record<string, number>;
+  evidence: Record<string, unknown>;
+  decision_reason: string;
+  repository: Repository;
+};
+
+export type PlanningResult = {
+  workflow_id: string;
+  status: string;
+  blueprint_version_id: string | null;
+  version: number | null;
+  modules: string[];
+  requirements: number;
+  open_questions: unknown[];
+};
+
+export type DiscoveryResult = {
+  workflow_id: string | null;
+  modules: Record<string, unknown>;
+  selection: Record<string, unknown>;
+  budgets: Record<string, { queries?: number; candidates?: number }>;
+};
+
+export type StageInfo = {
+  status?: string;
+  attempts?: number;
+  error?: string;
+  duration_ms?: number;
+};
+
+export type Build = {
+  id: string;
+  project_id: string;
+  blueprint_version_id: string;
+  status: string;
+  current_stage: string | null;
+  stages: Record<string, StageInfo>;
+  started_at: string | null;
+  completed_at: string | null;
+  failure_summary: string | null;
+  repair_attempts: number;
+};
+
+export type Artifact = {
+  id: string;
+  project_id: string;
+  build_id: string | null;
+  kind: string;
+  storage_location: string;
+  content_digest: string;
+  size_bytes: number;
+  metadata_json: Record<string, unknown>;
+  created_at: string;
+};
+
+export type AgentTask = {
+  id: string;
+  agent_type: string;
+  task_type: string;
+  status: string;
+  attempt: number;
+  error: string | null;
+  started_at: string | null;
+  completed_at: string | null;
+};
+
+export type EventRow = {
+  id: number;
+  type: string;
+  payload: Record<string, unknown>;
+  created_at: string | null;
+};
+
+export type ManifestFile = {
+  repository: string;
+  commit_sha: string;
+  original_path: string;
+  destination_path: string;
+  original_digest: string;
+  result_digest: string;
+  license_spdx: string | null;
+};
+
+export type BuildManifest = {
+  manifest_version: string;
+  project_id: string;
+  build_id: string;
+  blueprint_version: number;
+  target: Record<string, string>;
+  sources: {
+    repository: string;
+    commit_sha: string;
+    license: string | null;
+    extracted_paths: string[];
+  }[];
+  files: ManifestFile[];
+  transformations: { destination_path: string; transformation_type: string }[];
+  validation: {
+    build_passed: boolean;
+    unit_tests_passed: boolean;
+    integration_tests_passed: boolean;
+    end_to_end_passed: boolean;
+    details: Record<string, string>;
+  };
+  created_at: string;
+};
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+    readonly details?: unknown,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+type RequestOptions = { method?: string; body?: unknown };
+
+type ErrorEnvelope = { error?: { code?: string; message?: string; details?: unknown } };
+
+async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const response = await fetch(path, {
+    method: options.method ?? "GET",
+    credentials: "include",
+    cache: "no-store",
+    headers: options.body === undefined ? undefined : { "Content-Type": "application/json" },
+    body: options.body === undefined ? undefined : JSON.stringify(options.body),
+  });
+  if (!response.ok) {
+    let body: ErrorEnvelope | null = null;
+    try {
+      body = (await response.json()) as ErrorEnvelope;
+    } catch {
+      body = null;
+    }
+    throw new ApiError(
+      response.status,
+      body?.error?.code ?? "request_failed",
+      body?.error?.message ?? response.statusText,
+      body?.error?.details,
+    );
+  }
+  if (response.status === 204) {
+    return undefined as T;
+  }
+  return (await response.json()) as T;
+}
+
+async function artifactBody(artifactId: string): Promise<Response> {
+  const response = await fetch(`/api/artifacts/${artifactId}/content`, {
+    credentials: "include",
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    throw new ApiError(response.status, "artifact_unavailable", "artifact could not be read");
+  }
+  return response;
+}
+
+export const api = {
+  me: () => request<User>("/api/auth/me"),
+  login: (email: string, password: string) =>
+    request<User>("/api/auth/login", { method: "POST", body: { email, password } }),
+  register: (email: string, password: string, display_name: string) =>
+    request<User>("/api/auth/register", {
+      method: "POST",
+      body: { email, password, display_name },
+    }),
+  logout: () => request<{ message: string }>("/api/auth/logout", { method: "POST" }),
+
+  listProjects: () => request<Project[]>("/api/projects"),
+  createProject: (name: string, description: string) =>
+    request<Project>("/api/projects", { method: "POST", body: { name, description } }),
+  getProject: (projectId: string) => request<Project>(`/api/projects/${projectId}`),
+  deleteProject: (projectId: string) =>
+    request<{ message: string }>(`/api/projects/${projectId}`, { method: "DELETE" }),
+
+  listBlueprints: (projectId: string) =>
+    request<BlueprintVersion[]>(`/api/projects/${projectId}/blueprints`),
+  editBlueprint: (blueprintId: string, document: Blueprint) =>
+    request<BlueprintVersion>(`/api/blueprints/${blueprintId}`, {
+      method: "PATCH",
+      body: { document, created_by: "user" },
+    }),
+  approveBlueprint: (blueprintId: string, decision: "granted" | "rejected", comment?: string) =>
+    request<Approval>(`/api/blueprints/${blueprintId}/approve`, {
+      method: "POST",
+      body: { decision, comment },
+    }),
+  discover: (blueprintId: string) =>
+    request<DiscoveryResult>(`/api/blueprints/${blueprintId}/discovery`, {
+      method: "POST",
+      body: {},
+    }),
+
+  startPlanning: (projectId: string, idea: string) =>
+    request<PlanningResult>(`/api/projects/${projectId}/planning/start`, {
+      method: "POST",
+      body: { idea, constraints: {} },
+    }),
+
+  listCandidates: (projectId: string, moduleId?: string) =>
+    request<Candidate[]>(
+      `/api/projects/${projectId}/candidates${moduleId ? `?module_id=${encodeURIComponent(moduleId)}` : ""}`,
+    ),
+  listApprovals: (projectId: string) =>
+    request<Approval[]>(`/api/projects/${projectId}/approvals`),
+  decideApproval: (approvalId: string, decision: "granted" | "rejected", comment?: string) =>
+    request<Approval>(`/api/approvals/${approvalId}/decision`, {
+      method: "POST",
+      body: { decision, comment },
+    }),
+  listActivity: (projectId: string) =>
+    request<AgentTask[]>(`/api/projects/${projectId}/activity`),
+  replayEvents: (projectId: string) =>
+    request<EventRow[]>(`/api/projects/${projectId}/events/replay`),
+
+  listBuilds: (projectId: string) => request<Build[]>(`/api/projects/${projectId}/builds`),
+  getBuild: (buildId: string) => request<Build>(`/api/builds/${buildId}`),
+  createBuild: (projectId: string, autoStart = true) =>
+    request<Build>(`/api/projects/${projectId}/builds`, {
+      method: "POST",
+      body: { auto_start: autoStart },
+    }),
+  runBuild: (buildId: string) =>
+    request<Build>(`/api/builds/${buildId}/run`, { method: "POST" }),
+  pauseBuild: (buildId: string) =>
+    request<Build>(`/api/builds/${buildId}/pause`, { method: "POST" }),
+  resumeBuild: (buildId: string) =>
+    request<Build>(`/api/builds/${buildId}/resume`, { method: "POST" }),
+  cancelBuild: (buildId: string) =>
+    request<Build>(`/api/builds/${buildId}/cancel`, { method: "POST" }),
+
+  listBuildArtifacts: (buildId: string) =>
+    request<Artifact[]>(`/api/builds/${buildId}/artifacts`),
+  artifactJson: async <T>(artifactId: string): Promise<T> =>
+    (await (await artifactBody(artifactId)).json()) as T,
+  artifactText: async (artifactId: string): Promise<string> =>
+    (await artifactBody(artifactId)).text(),
+  artifactUrl: (artifactId: string) => `/api/artifacts/${artifactId}/content`,
+};

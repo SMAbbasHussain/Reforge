@@ -1,0 +1,11 @@
+{
+  "name": "storage-module",
+  "version": "2.1.0",
+  "license": "MIT",
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "signed-urls": "^3.0.0"
+  }
+}

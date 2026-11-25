@@ -1,0 +1,11 @@
+{
+  "id": "repo-nested-deps",
+  "owner": "fixtures",
+  "name": "app-shell",
+  "description": "Frontend application shell with navigation, screens and shared utilities for React",
+  "license": "MIT",
+  "language": "TypeScript",
+  "topics": ["frontend", "ui", "interface", "navigation"],
+  "stars": 310,
+  "url": "https://example.invalid/fixtures/nested-deps"
+}

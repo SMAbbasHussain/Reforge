@@ -1,0 +1,11 @@
+{
+  "id": "repo-auth-lite",
+  "owner": "fixtures",
+  "name": "auth-lite",
+  "description": "Minimal authentication helpers and password checks for small TypeScript services",
+  "license": "MIT",
+  "language": "TypeScript",
+  "topics": ["authentication", "password", "login"],
+  "stars": 48,
+  "url": "https://example.invalid/fixtures/auth-lite"
+}

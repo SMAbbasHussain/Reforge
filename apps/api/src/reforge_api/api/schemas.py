@@ -1,0 +1,227 @@
+"""API schemas (docs 17.1)."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
+
+
+class _Out(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+
+class RegisterRequest(BaseModel):
+    email: EmailStr
+    password: str = Field(min_length=10, max_length=200)
+    display_name: str = Field(default="", max_length=200)
+
+
+class LoginRequest(BaseModel):
+    email: EmailStr
+    password: str
+
+
+class UserOut(_Out):
+    id: str
+    email: str
+    display_name: str
+    account_status: str
+    created_at: datetime
+
+
+class ProjectCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    description: str = ""
+
+
+class ProjectUpdate(BaseModel):
+    name: str | None = Field(default=None, max_length=200)
+    description: str | None = None
+
+
+class ProjectOut(_Out):
+    id: str
+    name: str
+    description: str
+    status: str
+    current_blueprint_version_id: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class PlanningStartRequest(BaseModel):
+    idea: str = Field(min_length=3, max_length=20000)
+    constraints: dict[str, str] = Field(default_factory=dict)
+
+
+class BlueprintCreateRequest(BaseModel):
+    document: dict[str, Any]
+    created_by: str = "user"
+
+
+class BlueprintOut(_Out):
+    id: str
+    project_id: str
+    version: int
+    schema_version: str
+    is_material: bool
+    change_summary: dict[str, Any]
+    document: dict[str, Any]
+    created_by: str
+    created_at: datetime
+
+
+class ApprovalOut(_Out):
+    id: str
+    project_id: str
+    approval_type: str
+    status: str
+    decision: str | None
+    payload: dict[str, Any]
+    subject_blueprint_version_id: str | None
+    requested_at: datetime
+    decided_at: datetime | None
+    decision_comment: str | None
+
+
+class ApprovalDecisionRequest(BaseModel):
+    decision: str = Field(pattern="^(granted|rejected)$")
+    comment: str | None = None
+
+
+class DiscoveryRequest(BaseModel):
+    max_candidates_per_module: int | None = None
+    language: str | None = None
+
+
+class RepositoryOut(_Out):
+    id: str
+    provider: str
+    owner: str
+    name: str
+    canonical_url: str
+    description: str
+    license_spdx: str | None
+    stars: int
+    archived: bool
+    default_branch: str
+    last_metadata_sync_at: datetime | None
+
+
+class CandidateOut(_Out):
+    id: str
+    module_id: str
+    repository_id: str
+    decision: str
+    rank: int
+    scores: dict[str, Any]
+    evidence: dict[str, Any]
+    decision_reason: str
+
+
+class SnapshotOut(_Out):
+    id: str
+    repository_id: str
+    commit_sha: str
+    archive_digest: str
+    snapshot_location: str
+    file_count: int
+    source_size: int
+    cache_status: str
+    captured_at: datetime
+
+
+class AnalysisOut(_Out):
+    id: str
+    snapshot_id: str
+    architecture_summary: str
+    languages: list[Any]
+    frameworks: list[Any]
+    capabilities: list[Any]
+    dependencies: list[Any]
+    license_findings: dict[str, Any]
+    confidence: float
+    analyzer_version: str
+    created_at: datetime
+
+
+class BuildCreateRequest(BaseModel):
+    idempotency_key: str | None = Field(default=None, max_length=200)
+    auto_start: bool = True
+
+
+class BuildOut(_Out):
+    id: str
+    project_id: str
+    blueprint_version_id: str
+    status: str
+    current_stage: str | None
+    stages: dict[str, Any]
+    started_at: datetime | None
+    completed_at: datetime | None
+    failure_summary: str | None
+    repair_attempts: int
+
+
+class ArtifactOut(_Out):
+    id: str
+    project_id: str
+    build_id: str | None
+    kind: str
+    storage_location: str
+    content_digest: str
+    size_bytes: int
+    metadata_json: dict[str, Any]
+    created_at: datetime
+
+
+class AgentTaskOut(_Out):
+    id: str
+    agent_type: str
+    task_type: str
+    status: str
+    attempt: int
+    error: str | None
+    started_at: datetime | None
+    completed_at: datetime | None
+
+
+class MessageOut(BaseModel):
+    message: str
+
+
+class SearchRetrievalRequest(BaseModel):
+    query: str
+    snapshot_id: str | None = None
+    limit: int = 10
+
+
+class CandidateDetailOut(BaseModel):
+    id: str
+    module_id: str
+    repository_id: str
+    decision: str
+    rank: int
+    scores: dict[str, Any]
+    evidence: dict[str, Any]
+    decision_reason: str
+    repository: RepositoryOut
+
+
+class PlanningResultOut(BaseModel):
+    workflow_id: str
+    status: str
+    blueprint_version_id: str | None
+    version: int | None
+    modules: list[str]
+    requirements: int
+    open_questions: list[Any] = Field(default_factory=list)
+
+
+class DiscoveryResultOut(BaseModel):
+    workflow_id: str | None = None
+    modules: dict[str, Any] = Field(default_factory=dict)
+    selection: dict[str, Any] = Field(default_factory=dict)
+    budgets: dict[str, Any] = Field(default_factory=dict)

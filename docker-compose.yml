@@ -1,0 +1,124 @@
+name: reforge
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: reforge
+      POSTGRES_PASSWORD: reforge
+      POSTGRES_DB: reforge
+    ports:
+      # Override the host port when a local Postgres already uses 5432.
+      - "${REFORGE_DB_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U reforge -d reforge"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "${REFORGE_REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  minio:
+    # Object storage is optional: the default backend keeps artifacts on disk.
+    # Start it with `docker compose --profile storage up -d minio`.
+    profiles: ["storage"]
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: reforge
+      MINIO_ROOT_PASSWORD: reforge123
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - miniodata:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9000/minio/health/live || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  api:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/api.Dockerfile
+    env_file: .env
+    environment:
+      # Service names, not localhost: `db` and `redis` are compose services.
+      DATABASE_URL: postgresql+asyncpg://reforge:reforge@db:5432/reforge
+      REDIS_URL: redis://redis:6379/0
+      # This container has no Docker socket, so builds use the deterministic
+      # fake sandbox. Run the API on the host (or add a sandbox-manager
+      # service) for real container-isolated builds.
+      SANDBOX_MODE: fake
+      # Self-contained offline defaults so `docker compose up` works without
+      # keys. Override in a compose.override.yml for live providers.
+      LLM_PROVIDER: fake
+      REPOSITORY_PROVIDER: fixture
+      FIXTURE_REPOS_DIR: /app/tests/fixtures/repos
+      STORAGE_BACKEND: local
+      DATA_DIR: /app/data
+      WORKSPACE_DIR: /app/workspaces
+      COOKIE_SECURE: "false"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health/live').status == 200 else 1)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    ports:
+      - "${REFORGE_API_PORT:-8000}:8000"
+    volumes:
+      - ./data:/app/data
+      - ./workspaces:/app/workspaces
+
+  web:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/web.Dockerfile
+      args:
+        API_ORIGIN: http://api:8000
+    environment:
+      API_ORIGIN: http://api:8000
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/login').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+    ports:
+      - "${REFORGE_WEB_PORT:-3000}:3000"
+
+volumes:
+  pgdata:
+  miniodata:
