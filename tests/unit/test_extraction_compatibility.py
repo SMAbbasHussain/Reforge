@@ -150,8 +150,9 @@ def test_generated_contract_test_executes_under_node(tmp_path):
     """The adapter mapping is executed, not merely generated."""
     blueprint = validate_blueprint(blueprint_document())
     write_adapters(tmp_path, blueprint)
+    test_files = [p.relative_to(tmp_path).as_posix() for p in sorted((tmp_path / "tests").glob("*.test.mjs"))]
     result = subprocess.run(
-        ["node", "--test", "tests"],
+        ["node", "--test", *test_files],
         cwd=tmp_path,
         capture_output=True,
         text=True,

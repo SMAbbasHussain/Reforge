@@ -176,8 +176,12 @@ def run_local_build(workspace: Path) -> dict[str, Any]:
 
 
 def run_node_contracts(workspace: Path) -> dict[str, Any]:
+    test_files = [
+        p.relative_to(workspace).as_posix()
+        for p in sorted((workspace / "tests").glob("*.test.mjs"))
+    ]
     result = subprocess.run(
-        ["node", "--test", "tests"],
+        ["node", "--test", *test_files],
         cwd=workspace,
         capture_output=True,
         text=True,
