@@ -126,7 +126,7 @@ class GitHubProvider:
         if self._settings.github_token:
             headers["Authorization"] = f"Bearer {self._settings.github_token}"
         self._client = httpx.AsyncClient(
-            base_url=self._settings.github_api_base.rstrip("/"), headers=headers, timeout=30.0
+            base_url=self._settings.github_api_base.rstrip("/"), headers=headers, timeout=12.0
         )
 
     def _require_token(self) -> None:
@@ -206,7 +206,7 @@ class GitHubProvider:
                 remaining=remaining,
                 wait_seconds=wait,
             )
-            if wait > 30:
+            if wait > 5:
                 raise ProviderError(
                     "GitHub rate limit exhausted",
                     details={"reset_epoch": reset, "remaining": remaining},
@@ -380,7 +380,7 @@ class FixtureRepositoryProvider:
                 fork=bool(meta.get("fork", False)),
                 topics=list(meta.get("topics", [])),
                 language=meta.get("language"),
-                raw={"directory": directory.name},
+                raw={"directory": directory.name, "hidden": bool(meta.get("hidden", False))},
             )
             self._index[repository.provider_repository_id] = repository
             self._index[repository.full_name] = repository
@@ -412,6 +412,10 @@ class FixtureRepositoryProvider:
         seen: set[str] = set()
         for meta in self._index.values():
             if meta.provider_repository_id in seen:
+                continue
+            if meta.raw.get("hidden"):
+                # Spike-only fixtures stay available by id but never enter
+                # normal discovery, so ranking gates remain stable.
                 continue
             haystack = " ".join([meta.name, meta.owner, meta.description, *meta.topics]).lower()
             if not terms or any(term in haystack for term in terms):

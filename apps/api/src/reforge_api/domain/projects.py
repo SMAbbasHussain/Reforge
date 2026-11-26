@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,13 +18,29 @@ from reforge_api.shared.time import utcnow
 
 
 async def create_project(
-    db: AsyncSession, *, owner_id: str, name: str, description: str = ""
+    db: AsyncSession,
+    *,
+    owner_id: str,
+    name: str,
+    description: str = "",
+    target_license: str = "PROPRIETARY",
+    target_chassis: dict[str, Any] | None = None,
+    canonical_schema: dict[str, Any] | None = None,
 ) -> Project:
+    from reforge_blueprint_schema import CanonicalSchema, TargetChassis
+
     project = Project(
         id=new_id("prj"),
         owner_id=owner_id,
         name=name.strip(),
         description=description,
+        target_license=target_license or "PROPRIETARY",
+        target_chassis=target_chassis
+        if target_chassis is not None
+        else TargetChassis().model_dump(mode="json"),
+        canonical_schema=canonical_schema
+        if canonical_schema is not None
+        else CanonicalSchema().model_dump(mode="json"),
         status=ProjectStatus.DRAFT.value,
     )
     db.add(project)

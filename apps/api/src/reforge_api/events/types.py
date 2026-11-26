@@ -32,6 +32,7 @@ class EventType(StrEnum):
     BUILD_PAUSED = "build.paused"
     BUILD_RESUMED = "build.resumed"
     BUILD_CANCELLED = "build.cancelled"
+    EXTRACTION_PLANNED = "extraction.planned"
     SOURCE_EXTRACTED = "source.extracted"
     MODULE_INTEGRATED = "module.integrated"
     TEST_STARTED = "test.started"

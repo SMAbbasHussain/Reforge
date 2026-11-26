@@ -105,7 +105,14 @@ class ApprovalStatus(StrEnum):
 
 
 class AgentType(StrEnum):
+    """Consolidated agent roles plus legacy task labels (ADR 0008)."""
+
     ORCHESTRATOR = "orchestrator"
+    PLANNER = "planner"
+    RESEARCHER = "researcher"
+    INTEGRATOR = "integrator"
+    REVIEWER = "reviewer"
+    # Legacy labels remain readable so historical agent_tasks rows stay valid.
     PLANNING = "planning"
     DISCOVERY = "discovery"
     ANALYSIS = "analysis"

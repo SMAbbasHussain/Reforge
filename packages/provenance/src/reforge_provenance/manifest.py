@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
-MANIFEST_VERSION = "1.0"
+MANIFEST_VERSION = "1.1"
 
 
 def _now() -> datetime:
@@ -57,9 +57,9 @@ class AttributionRecord(_Model):
 
 class ToolVersions(_Model):
     reforge_version: str = "0.1.0"
-    analyzer_version: str = "1.0"
-    integration_agent_version: str = "1.0"
-    extraction_agent_version: str = "1.0"
+    analyzer_version: str = "2.0"
+    integration_agent_version: str = "2.0"
+    extraction_agent_version: str = "2.0"
 
 
 class ValidationSummary(_Model):
@@ -68,6 +68,54 @@ class ValidationSummary(_Model):
     integration_tests_passed: bool = False
     end_to_end_passed: bool = False
     details: dict[str, str] = Field(default_factory=dict)
+
+
+class GeneratedFile(_Model):
+    """Native code written by Reforge rather than copied from upstream."""
+
+    path: str
+    digest: str
+    composition_strategy: str
+    module_id: str
+    reason: str = ""
+    upstream_reference: str | None = None
+
+
+class CompositionMetrics(_Model):
+    """Evaluation metrics from docs 26.
+
+    ``glue_to_extracted_ratio`` is ``extracted_lines / total_lines`` exactly as
+    specified by the product metric; ``generated_glue_lines`` is reported
+    separately so the ratio can be read either way.
+    """
+
+    extracted_lines: int = 0
+    generated_glue_lines: int = 0
+    total_lines: int = 0
+    extracted_to_total_ratio: float = 0.0
+    glue_to_extracted_ratio: float = 0.0
+    build_passed: bool = False
+    composition_strategies: dict[str, int] = Field(default_factory=dict)
+
+
+def composition_metrics(
+    *,
+    extracted_lines: int,
+    generated_glue_lines: int,
+    total_lines: int,
+    build_passed: bool = False,
+    composition_strategies: dict[str, int] | None = None,
+) -> CompositionMetrics:
+    total = max(total_lines, extracted_lines + generated_glue_lines, 1)
+    return CompositionMetrics(
+        extracted_lines=extracted_lines,
+        generated_glue_lines=generated_glue_lines,
+        total_lines=total_lines or total,
+        extracted_to_total_ratio=round(extracted_lines / total, 4),
+        glue_to_extracted_ratio=round(extracted_lines / total, 4),
+        build_passed=build_passed,
+        composition_strategies=composition_strategies or {},
+    )
 
 
 class BuildManifest(_Model):
@@ -79,7 +127,10 @@ class BuildManifest(_Model):
     sources: list[SourceProvenance] = Field(default_factory=list)
     files: list[FileProvenance] = Field(default_factory=list)
     transformations: list[TransformationRecord] = Field(default_factory=list)
+    generated_files: list[GeneratedFile] = Field(default_factory=list)
     attributions: list[AttributionRecord] = Field(default_factory=list)
+    module_composition: dict[str, str] = Field(default_factory=dict)
+    composition: CompositionMetrics = Field(default_factory=CompositionMetrics)
     tools: ToolVersions = Field(default_factory=ToolVersions)
     validation: ValidationSummary = Field(default_factory=ValidationSummary)
     dependency_lock_hashes: dict[str, str] = Field(default_factory=dict)
@@ -95,12 +146,16 @@ def build_manifest(
     target: dict[str, str] | None = None,
     files: list[FileProvenance] | None = None,
     transformations: list[TransformationRecord] | None = None,
+    generated_files: list[GeneratedFile] | None = None,
+    module_composition: dict[str, str] | None = None,
+    composition: CompositionMetrics | None = None,
     validation: ValidationSummary | None = None,
     dependency_lock_hashes: dict[str, str] | None = None,
     configuration_hash: str = "",
 ) -> BuildManifest:
     files = files or []
     transformations = transformations or []
+    generated_files = generated_files or []
     grouped: dict[tuple[str, str, str | None], SourceProvenance] = {}
     attributions: list[AttributionRecord] = []
     for record in files:
@@ -139,7 +194,10 @@ def build_manifest(
         sources=sorted(grouped.values(), key=lambda source: source.repository),
         files=files,
         transformations=transformations,
+        generated_files=generated_files,
         attributions=attributions,
+        module_composition=module_composition or {},
+        composition=composition or CompositionMetrics(),
         validation=validation or ValidationSummary(),
         dependency_lock_hashes=dependency_lock_hashes or {},
         configuration_hash=configuration_hash,

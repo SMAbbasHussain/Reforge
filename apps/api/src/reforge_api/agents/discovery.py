@@ -10,9 +10,11 @@ from reforge_provenance import LicenseStatus, license_status, normalize_spdx
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from reforge_api.compatibility.chassis import chassis_alignment_score
+from reforge_api.discovery.funnel import FunnelBudget, run_funnel
 from reforge_api.domain.enums import CandidateDecision
 from reforge_api.domain.models import CandidateEvaluation, Project, Repository
-from reforge_api.providers.github import RepositoryMetadata, RepositoryProvider, RepositorySearchQuery
+from reforge_api.providers.github import RepositoryMetadata, RepositoryProvider
 from reforge_api.settings import Settings, get_settings
 from reforge_api.shared.ids import new_id
 from reforge_api.shared.time import utcnow
@@ -29,12 +31,13 @@ QUERY_TEMPLATES = (
 )
 
 WEIGHTS: dict[str, float] = {
-    "functional_fit": 0.28,
-    "technical_fit": 0.2,
-    "maintenance_score": 0.16,
-    "security_score": 0.12,
+    "functional_fit": 0.25,
+    "technical_fit": 0.15,
+    "chassis_alignment": 0.13,
+    "maintenance_score": 0.14,
+    "security_score": 0.11,
     "license_status": 0.12,
-    "integration_effort": 0.12,
+    "integration_effort": 0.10,
 }
 
 
@@ -45,8 +48,14 @@ class DiscoveryBudget:
     max_candidates_retained: int = 60
     language: str = "typescript"
 
+    max_api_inspections_per_module: int = 24
+    max_targeted_inspections_per_module: int = 6
+    max_clones_per_module: int = 1
+
     used_queries: int = 0
     used_candidates: int = 0
+    used_api_inspections: int = 0
+    used_clones: int = 0
     exhausted: bool = False
     notes: list[str] = field(default_factory=list)
 
@@ -132,7 +141,12 @@ def _recency_score(pushed_at: str | None) -> float:
 
 
 def score_candidate(
-    candidate: RepositoryMetadata, module: dict[str, Any], *, language: str | None = None
+    candidate: RepositoryMetadata,
+    module: dict[str, Any],
+    *,
+    language: str | None = None,
+    packages: list[str] | None = None,
+    chassis: Any = None,
 ) -> dict[str, Any]:
     """Stage B relevance ranking with inspectable evidence."""
     module_terms = {
@@ -178,6 +192,7 @@ def score_candidate(
     components = {
         "functional_fit": round(functional_fit, 4),
         "technical_fit": round(technical_fit, 4),
+        "chassis_alignment": round(chassis_alignment_score(packages or [], chassis), 4),
         "maintenance_score": round(maintenance, 4),
         "security_score": round(min(security, security_component), 4),
         "license_status": round(license_component, 4),
@@ -194,6 +209,7 @@ def score_candidate(
             "pushed_at": candidate.pushed_at,
             "license_spdx": spdx,
             "license_status": status.value,
+            "packages": sorted(packages or []),
             "archived": candidate.archived,
             "fork": candidate.fork,
             "language": candidate.language,
@@ -220,57 +236,90 @@ class DiscoveryAgent:
         module: dict[str, Any],
         budget: DiscoveryBudget,
     ) -> list[CandidateEvaluation]:
-        candidates: list[RepositoryMetadata] = []
-        for query_text in build_queries(module, budget.max_queries_per_module):
-            if not budget.can_query():
-                break
-            budget.record_query()
-            try:
-                results = await self.provider.search_repositories(
-                    RepositorySearchQuery(
-                        query=query_text,
-                        language=budget.language or None,
-                        per_page=min(budget.max_candidates_per_module, 20),
-                    ),
-                    db=db,
-                    project_id=project.id,
-                )
-            except Exception as exc:
-                log.warning("discovery_query_failed", query=query_text, error=str(exc))
-                budget.notes.append(f"query failed: {query_text}")
-                continue
-            candidates.extend(results)
-            budget.record_candidates(len(results))
-            if budget.exhausted:
-                break
+        strategy = str(
+            module.get("composition_strategy")
+            or module.get("compositionStrategy")
+            or "extract"
+        )
+        chassis = project.target_chassis or None
+        funnel_budget = FunnelBudget(
+            max_queries=budget.max_queries_per_module,
+            max_api_inspections=budget.max_api_inspections_per_module,
+            max_targeted_inspections=budget.max_targeted_inspections_per_module,
+            max_clones_per_module=budget.max_clones_per_module,
+            max_candidates=budget.max_candidates_per_module,
+            language=budget.language or None,
+        )
+        outcome = await run_funnel(
+            provider=self.provider,
+            module=module,
+            budget=funnel_budget,
+            target_license=project.target_license or "PROPRIETARY",
+            composition_strategy=strategy,
+            chassis=chassis,
+            db=db,
+            project_id=project.id,
+            scorer=lambda candidate, module_doc, packages: score_candidate(
+                candidate,
+                module_doc,
+                language=budget.language,
+                packages=packages,
+                chassis=chassis,
+            ),
+        )
+        budget.used_queries = funnel_budget.used_queries
+        budget.used_api_inspections = funnel_budget.used_api_inspections
+        budget.used_clones = funnel_budget.used_clones
+        budget.notes.extend(funnel_budget.notes)
 
-        unique = dedupe(candidates)
-        eligible: list[tuple[RepositoryMetadata, dict[str, Any]]] = []
-        rejected: list[tuple[RepositoryMetadata, list[str]]] = []
-        for candidate in unique:
-            ok, reasons = eligibility(candidate, language=budget.language)
-            if not ok:
-                rejected.append((candidate, reasons))
-                continue
-            scored = score_candidate(candidate, module, language=budget.language)
-            eligible.append((candidate, scored))
-
-        eligible.sort(key=lambda item: item[1]["total"], reverse=True)
+        eligible = sorted(
+            [candidate for candidate in outcome.shortlisted if candidate.tier_reached >= 2],
+            key=lambda candidate: float(candidate.score.get("total", 0.0)),
+            reverse=True,
+        )
         retained = eligible[: budget.max_candidates_per_module]
 
         evaluations: list[CandidateEvaluation] = []
-        for rank, (candidate, scored) in enumerate(retained, start=1):
-            repository = await self._upsert_repository(db, candidate)
+        for rank, candidate in enumerate(retained, start=1):
+            repository = await self._upsert_repository(db, candidate.metadata)
+            scored = candidate.score or {}
+            decision = (
+                CandidateDecision.NEEDS_REVIEW.value
+                if candidate.license_decision is not None
+                and candidate.license_decision.requires_approval
+                else CandidateDecision.SHORTLISTED.value
+            )
+            evidence = {
+                **(scored.get("evidence") or {}),
+                "funnel_tier": candidate.tier_reached,
+                "cache_hit": candidate.cache_hit,
+                "clone_approved": candidate.clone_approved,
+                "chassis_alignment": candidate.chassis_alignment,
+                "chassis_conflicts": candidate.chassis_conflicts,
+                "injection_findings": candidate.injection_findings,
+                "inspection_reasons": candidate.reasons,
+                "license_decision": (
+                    candidate.license_decision.as_dict() if candidate.license_decision else None
+                ),
+            }
             evaluation = CandidateEvaluation(
                 id=new_id("cand"),
                 project_id=project.id,
                 blueprint_version_id=blueprint_version_id,
                 module_id=str(module.get("id")),
                 repository_id=repository.id,
-                scores={key: value for key, value in scored.items() if key != "evidence"},
-                evidence=scored["evidence"],
-                decision=CandidateDecision.SHORTLISTED.value,
-                decision_reason=f"Ranked #{rank} by weighted fit for module {module.get('id')}",
+                chassis_alignment=float(candidate.chassis_alignment),
+                scores={
+                    key: value
+                    for key, value in scored.items()
+                    if key != "evidence"
+                },
+                evidence=evidence,
+                decision=decision,
+                decision_reason=(
+                    f"Ranked #{rank} by weighted fit for module {module.get('id')} "
+                    f"after tier {candidate.tier_reached} funnel inspection"
+                ),
                 rank=rank,
             )
             db.add(evaluation)

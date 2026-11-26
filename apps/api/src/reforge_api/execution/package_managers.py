@@ -33,7 +33,9 @@ def detect_commands(root: Path) -> ProjectCommands:
         if (root / "node_modules").exists():
             commands.install = []
         else:
-            commands.install = [[commands.package_manager, "install", "--ignore-scripts"]]
+            # Phase 1 policy: lifecycle scripts never run while fetching.
+            install_flag = "--ignore-scripts"
+            commands.install = [[commands.package_manager, "install", install_flag]]
         if "typecheck" in scripts:
             commands.typecheck = [[commands.package_manager, "run", "typecheck"]]
         elif (root / "tsconfig.json").exists():

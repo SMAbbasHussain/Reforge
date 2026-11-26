@@ -76,6 +76,9 @@ async def run_discovery(
             max_candidates_per_module=max_candidates_per_module
             or settings.discovery_max_candidates_per_module,
             max_candidates_retained=settings.discovery_max_candidates_retained,
+            max_api_inspections_per_module=settings.discovery_max_api_inspections_per_module,
+            max_targeted_inspections_per_module=settings.discovery_max_targeted_inspections_per_module,
+            max_clones_per_module=settings.discovery_max_clones_per_module,
             language=language or "",
         )
         evaluations = await agent.discover_module(
@@ -92,6 +95,8 @@ async def run_discovery(
         summary["budgets"][module.id] = {
             "queries": budget.used_queries,
             "candidates": budget.used_candidates,
+            "api_inspections": budget.used_api_inspections,
+            "clones": budget.used_clones,
             "exhausted": budget.exhausted,
             "notes": budget.notes,
         }

@@ -16,6 +16,8 @@ def _module_fingerprint(module: Module) -> dict[str, Any]:
         "technology_constraints": sorted(module.technology_constraints),
         "provides": sorted(module.provides),
         "requires": sorted(module.requires),
+        "composition_strategy": module.composition_strategy,
+        "package_dependencies": sorted(module.package_dependencies),
         "status": module.status,
     }
 
@@ -37,6 +39,9 @@ class BlueprintDiff:
                 "module_dependencies",
                 "architecture.stack",
                 "architecture.data_models",
+                "target_license",
+                "target_chassis",
+                "canonical_schema",
             }
             for section in self.changed_sections
         )
@@ -124,6 +129,27 @@ def diff_blueprints(previous: Blueprint | None, current: Blueprint) -> Blueprint
         diff.details["data_models"] = {
             "before": previous.architecture.data_models,
             "after": current.architecture.data_models,
+        }
+
+    if previous.target_license != current.target_license:
+        diff.changed_sections.append("target_license")
+        diff.details["target_license"] = {
+            "before": previous.target_license,
+            "after": current.target_license,
+        }
+
+    if previous.target_chassis != current.target_chassis:
+        diff.changed_sections.append("target_chassis")
+        diff.details["target_chassis"] = {
+            "before": previous.target_chassis.model_dump(mode="json"),
+            "after": current.target_chassis.model_dump(mode="json"),
+        }
+
+    if previous.canonical_schema != current.canonical_schema:
+        diff.changed_sections.append("canonical_schema")
+        diff.details["canonical_schema"] = {
+            "before": previous.canonical_schema.model_dump(mode="json"),
+            "after": current.canonical_schema.model_dump(mode="json"),
         }
 
     if [risk.model_dump(mode="json") for risk in previous.risks] != [

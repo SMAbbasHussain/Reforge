@@ -2,6 +2,7 @@
 
 from reforge_blueprint_schema.codegen import generate_typescript, write_typescript
 from reforge_blueprint_schema.models import (
+    DEFAULT_TARGET_LICENSE,
     SCHEMA_VERSION,
     AcceptanceCriterion,
     Approval,
@@ -9,6 +10,10 @@ from reforge_blueprint_schema.models import (
     Architecture,
     Blueprint,
     BlueprintApproval,
+    CanonicalEntity,
+    CanonicalField,
+    CanonicalSchema,
+    CompositionStrategy,
     Module,
     ModuleContract,
     ModuleDependency,
@@ -20,6 +25,7 @@ from reforge_blueprint_schema.models import (
     RequirementType,
     Risk,
     Severity,
+    TargetChassis,
 )
 from reforge_blueprint_schema.validation import (
     BlueprintValidationError,
@@ -29,6 +35,7 @@ from reforge_blueprint_schema.validation import (
 from reforge_blueprint_schema.versioning import BlueprintDiff, diff_blueprints, is_material
 
 __all__ = [
+    "DEFAULT_TARGET_LICENSE",
     "SCHEMA_VERSION",
     "AcceptanceCriterion",
     "Approval",
@@ -38,6 +45,10 @@ __all__ = [
     "BlueprintApproval",
     "BlueprintDiff",
     "BlueprintValidationError",
+    "CanonicalEntity",
+    "CanonicalField",
+    "CanonicalSchema",
+    "CompositionStrategy",
     "Module",
     "ModuleContract",
     "ModuleDependency",
@@ -49,6 +60,7 @@ __all__ = [
     "RequirementType",
     "Risk",
     "Severity",
+    "TargetChassis",
     "diff_blueprints",
     "generate_typescript",
     "is_material",

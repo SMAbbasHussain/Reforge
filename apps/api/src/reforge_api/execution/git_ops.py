@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import os
 import shutil
+import subprocess
 from pathlib import Path
 
 from reforge_provenance import sha256_file, sha256_tree_digest
@@ -26,25 +27,30 @@ class GitError(ReforgeError):
     status_code = 500
 
 
-async def run_git(args: list[str], *, cwd: Path, timeout: int = 300) -> tuple[int, str, str]:
-    process = await asyncio.create_subprocess_exec(
-        "git",
-        *args,
-        cwd=str(cwd),
-        env=GIT_ENV,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-    )
+def _run_git_sync(args: list[str], cwd: Path, timeout: int) -> tuple[int, str, str]:
     try:
-        stdout, stderr = await asyncio.wait_for(process.communicate(), timeout=timeout)
-    except TimeoutError as exc:
-        process.kill()
+        completed = subprocess.run(
+            ["git", *args],
+            cwd=str(cwd),
+            env=GIT_ENV,
+            capture_output=True,
+            timeout=timeout,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
         raise GitError(f"git {args[0]} timed out after {timeout}s") from exc
     return (
-        process.returncode or 0,
-        stdout.decode("utf-8", errors="replace"),
-        stderr.decode("utf-8", errors="replace"),
+        completed.returncode,
+        (completed.stdout or b"").decode("utf-8", errors="replace"),
+        (completed.stderr or b"").decode("utf-8", errors="replace"),
     )
+
+
+async def run_git(args: list[str], *, cwd: Path, timeout: int = 300) -> tuple[int, str, str]:
+    # Run in a worker thread via subprocess.run so git works on Windows
+    # SelectorEventLoop (e.g. uvicorn --reload) where asyncio.create_subprocess_exec
+    # raises NotImplementedError.
+    return await asyncio.to_thread(_run_git_sync, args, cwd, timeout)
 
 
 async def clone_repository(url: str, destination: Path, *, commit_sha: str | None = None) -> str:

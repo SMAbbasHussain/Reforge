@@ -1,4 +1,10 @@
-"""Pydantic models for blueprint schema version 1.0 (docs 6.4)."""
+"""Pydantic models for blueprint schema version 1.1 (docs 5, 6.4, 11).
+
+Schema 1.1 makes the composition policy explicit: every module selects one of
+four composition strategies, every blueprint declares the SPDX license of the
+target application, and the target chassis plus canonical schema are first-class
+contracts rather than prompt conventions.
+"""
 
 from __future__ import annotations
 
@@ -6,9 +12,11 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-SCHEMA_VERSION = "1.0"
+SCHEMA_VERSION = "1.1"
+
+DEFAULT_TARGET_LICENSE = "PROPRIETARY"
 
 
 class RequirementType(StrEnum):
@@ -44,6 +52,15 @@ class Severity(StrEnum):
     MEDIUM = "medium"
     HIGH = "high"
     CRITICAL = "critical"
+
+
+class CompositionStrategy(StrEnum):
+    """The four-tier composition spectrum (ADR 0004)."""
+
+    PACKAGE = "package"
+    EXTRACT = "extract"
+    ADAPT_PATTERN = "adapt_pattern"
+    GENERATE = "generate"
 
 
 class _Model(BaseModel):
@@ -95,6 +112,11 @@ class Module(_Model):
     provides: list[str] = Field(default_factory=list)
     requires: list[str] = Field(default_factory=list)
     candidate_repository_ids: list[str] = Field(default_factory=list)
+    # Mandatory: no module may be composed without choosing a tier.
+    composition_strategy: CompositionStrategy
+    # Runtime packages a `package` module is allowed to install. Ignored by
+    # extraction, which records external packages from the closure instead.
+    package_dependencies: list[str] = Field(default_factory=list)
     status: ModuleStatus = ModuleStatus.PROPOSED
     contract: ModuleContract | None = None
 
@@ -113,7 +135,52 @@ class Architecture(_Model):
     directory_structure: list[str] = Field(default_factory=list)
     data_models: list[str] = Field(default_factory=list)
     interfaces: list[str] = Field(default_factory=list)
-    integration_strategy: str = "source_extraction"
+    integration_strategy: str = "composition_spectrum"
+
+
+class TargetChassis(_Model):
+    """The opinionated golden stack every module must conform to (ADR 0005)."""
+
+    name: str = "reforge-golden-stack"
+    language: str = "typescript"
+    runtime: str = "node"
+    framework: str = "nextjs-app-router"
+    orm: str = "drizzle"
+    database: str = "postgresql"
+    validation: str = "zod"
+    styling: str = "tailwind"
+    ui_primitives: str = "radix-shadcn"
+    package_manager: str = "npm"
+    allowed_http_frameworks: list[str] = Field(
+        default_factory=lambda: ["nextjs-app-router"]
+    )
+    allowed_orms: list[str] = Field(default_factory=lambda: ["drizzle"])
+    allowed_css_frameworks: list[str] = Field(default_factory=lambda: ["tailwind"])
+    allowed_validation_libraries: list[str] = Field(default_factory=lambda: ["zod"])
+
+
+class CanonicalField(_Model):
+    name: str = Field(min_length=1, max_length=120)
+    type: str = Field(default="string", max_length=200)
+    nullable: bool = False
+    description: str = ""
+
+
+class CanonicalEntity(_Model):
+    name: str = Field(min_length=1, max_length=120)
+    table: str = Field(min_length=1, max_length=120)
+    fields: list[CanonicalField] = Field(default_factory=list)
+    repository_interface: str = Field(min_length=1, max_length=200)
+
+
+class CanonicalSchema(_Model):
+    """One unified persistence contract owned by the target application."""
+
+    database: str = "postgresql"
+    orm: str = "drizzle"
+    migration_strategy: str = "generated"
+    entities: list[CanonicalEntity] = Field(default_factory=list)
+    repository_ports: list[str] = Field(default_factory=list)
 
 
 class Risk(_Model):
@@ -145,6 +212,10 @@ class BlueprintApproval(_Model):
 class Blueprint(_Model):
     schema_version: str = SCHEMA_VERSION
     project: ProjectSection
+    # SPDX identifier or PROPRIETARY. Never inferred from upstream licenses.
+    target_license: str = Field(min_length=1, max_length=64)
+    target_chassis: TargetChassis = Field(default_factory=TargetChassis)
+    canonical_schema: CanonicalSchema = Field(default_factory=CanonicalSchema)
     requirements: list[Requirement] = Field(default_factory=list)
     modules: list[Module] = Field(default_factory=list)
     module_dependencies: list[ModuleDependency] = Field(default_factory=list)
@@ -153,6 +224,16 @@ class Blueprint(_Model):
     open_questions: list[OpenQuestion] = Field(default_factory=list)
     approval: BlueprintApproval | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("target_license")
+    @classmethod
+    def _normalize_target_license(cls, value: str) -> str:
+        candidate = value.strip()
+        if candidate.lower() == "proprietary":
+            return DEFAULT_TARGET_LICENSE
+        if candidate.lower() in {"noassertion", "unknown", "none", ""}:
+            raise ValueError("target_license must be a concrete SPDX identifier or PROPRIETARY")
+        return candidate
 
     def module_ids(self) -> list[str]:
         return [module.id for module in self.modules]

@@ -48,6 +48,24 @@ services:
       timeout: 5s
       retries: 20
 
+  # Phase 1 of the sandbox has exactly one egress route: this proxy. The
+  # sandbox network is Docker-internal, so a container cannot reach the
+  # internet directly even though it still needs the npm registry.
+  egress-proxy:
+    image: ubuntu/squid:latest
+    volumes:
+      - ./infrastructure/docker/squid.conf:/etc/squid/squid.conf:ro
+    networks:
+      - reforge-egress
+      - reforge-edge
+    healthcheck:
+      test: ["CMD-SHELL", "squid -k check"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    restart: unless-stopped
+
   api:
     build:
       context: .
@@ -118,6 +136,19 @@ services:
       start_period: 15s
     ports:
       - "${REFORGE_WEB_PORT:-3000}:3000"
+
+networks:
+  # Internal: no route to the host or internet. Sandbox phase 1 joins this
+  # network and reaches only egress-proxy, whose Squid ACL allows the npm
+  # registry. Phase 2 never joins this network (--network none).
+  reforge-egress:
+    name: reforge-egress
+    driver: bridge
+    internal: true
+  # Egress proxy's outside leg. Only the proxy joins this network.
+  reforge-edge:
+    name: reforge-edge
+    driver: bridge
 
 volumes:
   pgdata:

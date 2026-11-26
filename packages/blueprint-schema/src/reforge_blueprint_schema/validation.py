@@ -7,7 +7,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from reforge_blueprint_schema.models import Blueprint
+from reforge_blueprint_schema.models import Blueprint, CompositionStrategy
 
 
 class BlueprintValidationError(ValueError):
@@ -42,6 +42,44 @@ def _structural_errors(blueprint: Blueprint) -> list[str]:
         errors.append("project.name must not be empty")
     if not module_ids:
         errors.append("blueprint must declare at least one module")
+
+    for module in blueprint.modules:
+        if module.composition_strategy not in {strategy.value for strategy in CompositionStrategy}:
+            errors.append(
+                f"module {module.id} has unknown composition_strategy: {module.composition_strategy}"
+            )
+        if (
+            module.composition_strategy == CompositionStrategy.PACKAGE.value
+            and not module.package_dependencies
+        ):
+            errors.append(
+                f"module {module.id} uses the package strategy but declares no package_dependencies"
+            )
+
+    chassis = blueprint.target_chassis
+    if chassis.framework not in chassis.allowed_http_frameworks:
+        errors.append(
+            f"target_chassis.framework {chassis.framework} is not in allowed_http_frameworks"
+        )
+    if chassis.orm not in chassis.allowed_orms:
+        errors.append(f"target_chassis.orm {chassis.orm} is not in allowed_orms")
+    if chassis.styling not in chassis.allowed_css_frameworks:
+        errors.append(
+            f"target_chassis.styling {chassis.styling} is not in allowed_css_frameworks"
+        )
+
+    entity_names = [entity.name for entity in blueprint.canonical_schema.entities]
+    for duplicate in sorted({name for name in entity_names if entity_names.count(name) > 1}):
+        errors.append(f"duplicate canonical entity: {duplicate}")
+    for entity in blueprint.canonical_schema.entities:
+        field_names = [field.name for field in entity.fields]
+        for duplicate in sorted({name for name in field_names if field_names.count(name) > 1}):
+            errors.append(f"duplicate field {duplicate} on canonical entity {entity.name}")
+        if not entity.fields:
+            errors.append(f"canonical entity {entity.name} declares no fields")
+    ports = [entity.repository_interface for entity in blueprint.canonical_schema.entities]
+    for duplicate in sorted({name for name in ports if ports.count(name) > 1}):
+        errors.append(f"duplicate repository port: {duplicate}")
     return errors
 
 

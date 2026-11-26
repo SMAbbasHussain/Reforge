@@ -98,6 +98,8 @@ async def _sync_children(
                 outputs=dict(contract.outputs) if contract else {},
                 provides=list(module.provides),
                 requires=list(module.requires),
+                composition_strategy=str(module.composition_strategy),
+                package_dependencies=list(module.package_dependencies),
                 status=str(module.status),
             )
         )
@@ -155,6 +157,10 @@ async def create_version(
     await _sync_children(db, project, version, blueprint)
 
     project.current_blueprint_version_id = version.id
+    # The approved blueprint is the source of truth for the composition policy.
+    project.target_license = blueprint.target_license
+    project.target_chassis = blueprint.target_chassis.model_dump(mode="json")
+    project.canonical_schema = blueprint.canonical_schema.model_dump(mode="json")
     if project.status == ProjectStatus.DRAFT.value:
         project.status = ProjectStatus.PLANNING.value
     if can_transition_project(project.status, ProjectStatus.AWAITING_APPROVAL):

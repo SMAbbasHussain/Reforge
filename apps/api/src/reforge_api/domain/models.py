@@ -65,6 +65,15 @@ class Project(Base):
     owner_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     description: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    target_license: Mapped[str] = mapped_column(
+        String(64), default="PROPRIETARY", nullable=False
+    )
+    target_chassis: Mapped[dict[str, Any]] = mapped_column(
+        JsonType, default=dict, nullable=False
+    )
+    canonical_schema: Mapped[dict[str, Any]] = mapped_column(
+        JsonType, default=dict, nullable=False
+    )
     status: Mapped[str] = mapped_column(String(32), default="draft", index=True, nullable=False)
     current_blueprint_version_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = _created()
@@ -128,6 +137,12 @@ class ModuleRecord(Base):
     outputs: Mapped[dict[str, Any]] = mapped_column(JsonType, default=dict, nullable=False)
     provides: Mapped[list[Any]] = mapped_column(JsonType, default=list, nullable=False)
     requires: Mapped[list[Any]] = mapped_column(JsonType, default=list, nullable=False)
+    composition_strategy: Mapped[str] = mapped_column(
+        String(32), default="extract", nullable=False
+    )
+    package_dependencies: Mapped[list[Any]] = mapped_column(
+        JsonType, default=list, nullable=False
+    )
     status: Mapped[str] = mapped_column(String(32), default="proposed", nullable=False)
 
 
@@ -231,6 +246,7 @@ class Build(Base):
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     build_manifest_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     failure_summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    metrics: Mapped[dict[str, Any]] = mapped_column(JsonType, default=dict, nullable=False)
     idempotency_key: Mapped[str | None] = mapped_column(String(200), unique=True, nullable=True)
     cancel_requested: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     pause_requested: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
@@ -338,6 +354,7 @@ class CandidateEvaluation(Base):
         ForeignKey("repositories.id", ondelete="CASCADE"), index=True
     )
     snapshot_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    chassis_alignment: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
     scores: Mapped[dict[str, Any]] = mapped_column(JsonType, default=dict, nullable=False)
     evidence: Mapped[dict[str, Any]] = mapped_column(JsonType, default=dict, nullable=False)
     decision: Mapped[str] = mapped_column(String(32), default="shortlisted", nullable=False)

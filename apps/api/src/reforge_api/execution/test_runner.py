@@ -12,6 +12,7 @@ from pathlib import Path
 
 from reforge_api.execution.package_managers import detect_commands
 from reforge_api.execution.sandbox import SandboxManager, SandboxResult
+from reforge_api.security.policies import SandboxPhase
 
 SECRET_PATTERNS = [
     re.compile(r"AKIA[0-9A-Z]{16}"),
@@ -28,6 +29,11 @@ class CheckResult:
     passed: bool
     output: str = ""
     exit_code: int = 0
+    phase: str = ""
+    network: str = ""
+    read_only: bool = False
+    ignore_scripts: bool = False
+    command: list[str] = field(default_factory=list)
 
     def as_dict(self) -> dict[str, object]:
         return {
@@ -35,6 +41,11 @@ class CheckResult:
             "category": self.category,
             "passed": self.passed,
             "exit_code": self.exit_code,
+            "command": self.command,
+            "phase": self.phase,
+            "network": self.network,
+            "read_only": self.read_only,
+            "ignore_scripts": self.ignore_scripts,
             "output": self.output[-4000:],
         }
 
@@ -102,8 +113,9 @@ async def run_sandbox_check(
     argv: list[str],
     workspace: Path,
     timeout: int | None = None,
+    phase: str = SandboxPhase.BUILD_AND_TEST,
 ) -> CheckResult:
-    result = await sandbox.run(argv, workspace=workspace, timeout=timeout)
+    result = await sandbox.run(argv, workspace=workspace, timeout=timeout, phase=phase)
     output = f"{result.stdout}\n{result.stderr}".strip()
     return CheckResult(
         name=name,
@@ -111,6 +123,11 @@ async def run_sandbox_check(
         passed=result.ok,
         output=output,
         exit_code=result.exit_code,
+        phase=result.phase,
+        network=result.network,
+        read_only=result.read_only,
+        ignore_scripts=result.ignore_scripts,
+        command=result.command,
     )
 
 
@@ -135,6 +152,7 @@ async def run_validation(
                         category="static",
                         argv=argv,
                         workspace=workspace,
+                        phase=SandboxPhase.DEPENDENCY_FETCH,
                     )
                 )
         for argv in commands.typecheck[:1]:

@@ -28,6 +28,30 @@ export type BlueprintApproval = {
   approval?: Approval;
 };
 
+export type CanonicalEntity = {
+  name: string;
+  table: string;
+  fields?: CanonicalField[];
+  repository_interface: string;
+};
+
+export type CanonicalField = {
+  name: string;
+  type?: string;
+  nullable?: boolean;
+  description?: string;
+};
+
+export type CanonicalSchema = {
+  database?: string;
+  orm?: string;
+  migration_strategy?: string;
+  entities?: CanonicalEntity[];
+  repository_ports?: string[];
+};
+
+export type CompositionStrategy = "package" | "extract" | "adapt_pattern" | "generate";
+
 export type Module = {
   id: string;
   name: string;
@@ -39,6 +63,8 @@ export type Module = {
   provides?: string[];
   requires?: string[];
   candidate_repository_ids?: string[];
+  composition_strategy: CompositionStrategy;
+  package_dependencies?: string[];
   status?: ModuleStatus;
   contract?: ModuleContract | null;
 };
@@ -101,9 +127,29 @@ export type Risk = {
 
 export type Severity = "low" | "medium" | "high" | "critical";
 
+export type TargetChassis = {
+  name?: string;
+  language?: string;
+  runtime?: string;
+  framework?: string;
+  orm?: string;
+  database?: string;
+  validation?: string;
+  styling?: string;
+  ui_primitives?: string;
+  package_manager?: string;
+  allowed_http_frameworks?: string[];
+  allowed_orms?: string[];
+  allowed_css_frameworks?: string[];
+  allowed_validation_libraries?: string[];
+};
+
 export type Blueprint = {
   schema_version?: string;
   project: ProjectSection;
+  target_license: string;
+  target_chassis?: TargetChassis;
+  canonical_schema?: CanonicalSchema;
   requirements?: Requirement[];
   modules?: Module[];
   module_dependencies?: ModuleDependency[];

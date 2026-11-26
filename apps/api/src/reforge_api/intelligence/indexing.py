@@ -172,7 +172,7 @@ def _regex_symbols(text: str, language: str) -> ParsedSymbols:
         ):
             symbols.append(match.group(1))
         for match in re.finditer(
-            r"""(?:import\s[^'"]*from\s*|import\s*\(\s*|require\s*\(\s*)['"]([^'"]+)['"]""", text
+            r"""(?:import\s[^'"]*from\s*|import\s*\(\s*|require\s*\(\s*|export\s[^'"]*from\s*)['"]([^'"]+)['"]""", text
         ):
             imports.append(match.group(1))
     else:
@@ -195,7 +195,13 @@ _SYMBOL_NODES = {
     "variable_declarator",
 }
 
-_IMPORT_NODES = {"import_statement", "import_from_statement", "call_expression", "import_declaration"}
+_IMPORT_NODES = {
+    "import_statement",
+    "import_from_statement",
+    "export_statement",
+    "call_expression",
+    "import_declaration",
+}
 
 _PARSER_NAMES = {"typescript": "typescript", "javascript": "javascript", "python": "python"}
 
@@ -239,12 +245,26 @@ def _tree_sitter_symbols(text: str, language: str) -> ParsedSymbols | None:
                 )
                 if called not in {"require", "import"}:
                     continue
-            for descendant in _walk(node):
-                if getattr(descendant, "type", "") in {"string", "string_fragment"}:
-                    raw = getattr(descendant, "text", b"").decode("utf-8", errors="replace").strip("'\"")
-                    if raw:
-                        imports.append(raw)
+            # Only the module specifier is an import. Scanning every descendant
+            # string also captures type names (`string`) and template text.
+            source = None
+            for field in ("source", "module_name"):
+                source = getattr(node, "child_by_field_name", lambda _field: None)(field)
+                if source is not None:
                     break
+            if source is not None:
+                raw = getattr(source, "text", b"").decode("utf-8", errors="replace").strip("'\"")
+                if raw:
+                    imports.append(raw)
+            elif node_type == "call_expression":
+                arguments = getattr(node, "child_by_field_name", lambda _field: None)("arguments")
+                if arguments is not None:
+                    for child in getattr(arguments, "children", []) or []:
+                        if getattr(child, "type", "") in {"string", "string_fragment"}:
+                            raw = getattr(child, "text", b"").decode("utf-8", errors="replace").strip("'\"")
+                            if raw:
+                                imports.append(raw)
+                            break
     if not symbols and not imports:
         return None
     return ParsedSymbols(symbols=sorted(set(symbols))[:200], imports=sorted(set(imports))[:200])

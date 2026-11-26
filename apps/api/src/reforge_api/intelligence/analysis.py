@@ -8,6 +8,7 @@ reference so nothing inferred is presented as verified fact.
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 from reforge_observability import get_logger
@@ -42,7 +43,7 @@ log = get_logger(__name__)
 ANALYZER_VERSION = "1.0"
 ANALYSIS_SCHEMA_VERSION = "1.0"
 MAX_CHUNKS = 400
-MAX_EMBEDDED_CHUNKS = 120
+MAX_EMBEDDED_CHUNKS = 32
 SECRET_PATTERNS = ("AKIA", "ghp_", "sk-", "PRIVATE KEY")
 
 
@@ -147,24 +148,27 @@ async def analyze_snapshot(
     confidence = 0.6
     model_version = getattr(llm, "model", getattr(llm, "name", "unknown"))
     try:
-        payload = await llm.complete_json(
-            task="analysis",
-            system=(
-                "Summarise the repository architecture and capabilities strictly from the file "
-                "evidence provided. Do not invent behaviour."
+        payload = await asyncio.wait_for(
+            llm.complete_json(
+                task="analysis",
+                system=(
+                    "Summarise the repository architecture and capabilities strictly from the file "
+                    "evidence provided. Do not invent behaviour."
+                ),
+                user=(
+                    f"Repository: {repository.owner}/{repository.name}\n"
+                    f"License: {license_findings.get('spdx')}\n"
+                    f"Files:\n{evidence}"
+                ),
+                schema_hint={"architecture_summary": "string", "capabilities": ["string"]},
             ),
-            user=(
-                f"Repository: {repository.owner}/{repository.name}\n"
-                f"License: {license_findings.get('spdx')}\n"
-                f"Files:\n{evidence}"
-            ),
-            schema_hint={"architecture_summary": "string", "capabilities": ["string"]},
+            timeout=15.0,
         )
         summary = str(payload.get("architecture_summary") or "")
         capabilities = [str(value) for value in payload.get("capabilities") or []][:20]
         confidence = float(payload.get("confidence") or 0.5)
-    except (LLMProviderError, ValueError, TypeError) as exc:
-        log.warning("analysis_llm_failed", error=str(exc))
+    except (TimeoutError, LLMProviderError, ValueError, TypeError) as exc:
+        log.warning("analysis_llm_failed", error=str(exc) or type(exc).__name__)
         summary = (
             f"Deterministic analysis of {len(sources)} source files in "
             f"{', '.join(languages) or 'unknown'} languages."
@@ -245,10 +249,18 @@ async def _index_chunks(
     embeddings: list[list[float]] = []
     if selected:
         try:
-            for start in range(0, min(len(texts), MAX_EMBEDDED_CHUNKS), 16):
-                embeddings.extend(await llm.embed(texts[start : start + 16]))
+            batches = [
+                texts[start : start + 16]
+                for start in range(0, min(len(texts), MAX_EMBEDDED_CHUNKS), 16)
+            ]
+            results = await asyncio.wait_for(
+                asyncio.gather(*(llm.embed(batch) for batch in batches)),
+                timeout=15.0,
+            )
+            for chunk_vectors in results:
+                embeddings.extend(chunk_vectors)
         except Exception as exc:
-            log.warning("embedding_failed", error=str(exc))
+            log.warning("embedding_failed", error=str(exc) or type(exc).__name__)
             embeddings = []
 
     for index, source in enumerate(selected):

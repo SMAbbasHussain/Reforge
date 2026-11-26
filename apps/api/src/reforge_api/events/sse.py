@@ -17,6 +17,19 @@ from reforge_api.domain.models import Event
 
 HEARTBEAT_SECONDS = 15.0
 POLL_SECONDS = 1.0
+MAX_STREAM_SECONDS = 55.0
+
+_shutting_down = False
+
+
+def mark_sse_shutdown() -> None:
+    global _shutting_down
+    _shutting_down = True
+
+
+def reset_sse_shutdown() -> None:
+    global _shutting_down
+    _shutting_down = False
 
 
 def format_sse(event: Event) -> str:
@@ -57,7 +70,8 @@ async def event_stream(
     """Poll the outbox and yield SSE frames until the client disconnects."""
     cursor = parse_cursor(last_event_id)
     idle = 0.0
-    while True:
+    elapsed = 0.0
+    while not _shutting_down and elapsed < MAX_STREAM_SECONDS:
         async with session_factory() as session:
             statement = select(Event).where(Event.project_id == project_id)
             if cursor is not None:
@@ -74,9 +88,10 @@ async def event_stream(
         else:
             idle += POLL_SECONDS
 
-        if is_disconnected is not None and await is_disconnected():
+        if _shutting_down or (is_disconnected is not None and await is_disconnected()):
             return
         if idle >= HEARTBEAT_SECONDS:
             idle = 0.0
             yield ": heartbeat\n\n"
         await asyncio.sleep(POLL_SECONDS)
+        elapsed += POLL_SECONDS

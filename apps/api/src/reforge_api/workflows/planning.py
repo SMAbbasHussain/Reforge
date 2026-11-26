@@ -64,9 +64,11 @@ async def run_planning(
         )
         db.add(workflow)
         await db.flush()
+        planning_constraints = dict(constraints or {})
+        planning_constraints.setdefault("target_license", project.target_license or "PROPRIETARY")
         state = {
             "idea": (idea or project.description or "").strip(),
-            "constraints": constraints or {},
+            "constraints": planning_constraints,
             "completed": [],
         }
         if not project.description and idea:

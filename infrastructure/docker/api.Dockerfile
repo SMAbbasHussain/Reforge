@@ -1,12 +1,23 @@
 # Reforge API: FastAPI + LangGraph on Python 3.13.
+#
+# Compiler-native TypeScript analysis (ADR 0006) runs in this process, so the
+# runtime image also carries Node and a global TypeScript install. Untrusted
+# build commands still execute only in the separate sandbox image.
+FROM node:22-bookworm-slim AS node-runtime
+
+RUN npm install --global typescript@5.9.3 && npm cache clean --force
+
 FROM python:3.13-slim AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     UV_LINK_MODE=copy \
-    UV_COMPILE_BYTECODE=1
+    UV_COMPILE_BYTECODE=1 \
+    NODE_PATH=/usr/local/lib/node_modules
 
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+COPY --from=node-runtime /usr/local/bin/node /usr/local/bin/node
+COPY --from=node-runtime /usr/local/lib/node_modules/typescript /usr/local/lib/node_modules/typescript
 
 # Build Mode initialises and commits workspaces with git, so the API image
 # needs the binary (python:3.13-slim does not ship it).

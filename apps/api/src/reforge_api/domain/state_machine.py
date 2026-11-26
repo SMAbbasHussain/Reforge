@@ -54,7 +54,7 @@ BUILD_TRANSITIONS: dict[BuildStatus, set[BuildStatus]] = {
     },
     BuildStatus.PAUSED: {BuildStatus.RUNNING, BuildStatus.CANCELLED, BuildStatus.FAILED},
     BuildStatus.CANCELLED: set(),
-    BuildStatus.FAILED: set(),
+    BuildStatus.FAILED: {BuildStatus.RUNNING},
     BuildStatus.COMPLETED: set(),
 }
 
