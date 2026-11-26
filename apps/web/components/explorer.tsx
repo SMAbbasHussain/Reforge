@@ -3,7 +3,16 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
-import { api, ApiError, type Artifact, type Build, type BuildManifest } from "@/lib/api";
+import {
+  api,
+  ApiError,
+  type Artifact,
+  type Build,
+  type BuildManifest,
+  type PreviewChatMessage,
+  type PreviewInfo,
+  type ReviewReport,
+} from "@/lib/api";
 import { StatusPill } from "@/components/status-pill";
 
 type TreeNode = { name: string; path: string; children: TreeNode[] };
@@ -81,6 +90,22 @@ export function Explorer({ projectId }: { projectId: string }) {
   const [build, setBuild] = useState<Build | null>(null);
   const [artifacts, setArtifacts] = useState<Artifact[]>([]);
   const [manifest, setManifest] = useState<BuildManifest | null>(null);
+  const [review, setReview] = useState<ReviewReport | null>(null);
+  const [previewInfo, setPreviewInfo] = useState<PreviewInfo | null>(null);
+  const [previewMode, setPreviewMode] = useState<"none" | "web" | "emulator">("web");
+  const [previewRev, setPreviewRev] = useState(1);
+  const [emulatorDevice, setEmulatorDevice] = useState<"iphone" | "pixel">("pixel");
+  const [emulatorStatus, setEmulatorStatus] = useState<string | null>(null);
+  const [launchingEmulator, setLaunchingEmulator] = useState(false);
+  const [chatInput, setChatInput] = useState("");
+  const [chatBusy, setChatBusy] = useState(false);
+  const [chatMessages, setChatMessages] = useState<PreviewChatMessage[]>([
+    {
+      role: "assistant",
+      content:
+        "Your app is live! Ask me to tweak colors, themes, titles, search bars, or layout and I will update the preview immediately.",
+    },
+  ]);
   const [files, setFiles] = useState<Record<string, string>>({});
   const [selected, setSelected] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -102,6 +127,16 @@ export function Explorer({ projectId }: { projectId: string }) {
         const manifestArtifact = list.find((artifact) => artifact.kind === "build-manifest");
         if (manifestArtifact) {
           setManifest(await api.artifactJson<BuildManifest>(manifestArtifact.id));
+        }
+        const reviewArtifact = list.find((artifact) => artifact.kind === "review-report");
+        if (reviewArtifact) {
+          setReview(await api.artifactJson<ReviewReport>(reviewArtifact.id));
+        }
+        if (target.status === "completed") {
+          api
+            .previewInfo(target.id)
+            .then(setPreviewInfo)
+            .catch(() => setPreviewInfo(null));
         }
         const listing = list.find((artifact) => artifact.kind === "source-listing");
         if (listing) {
@@ -129,6 +164,49 @@ export function Explorer({ projectId }: { projectId: string }) {
   const notices = artifacts.find((artifact) => artifact.kind === "build-manifest");
   const file = selected ? files[selected] ?? "" : "";
 
+  async function sendPreviewEdit(promptText?: string) {
+    if (!build) return;
+    const message = (promptText ?? chatInput).trim();
+    if (!message || chatBusy) return;
+    const nextHistory: PreviewChatMessage[] = [...chatMessages, { role: "user", content: message }];
+    setChatMessages(nextHistory);
+    setChatInput("");
+    setChatBusy(true);
+    try {
+      const response = await api.previewChat(build.id, message, nextHistory);
+      setChatMessages((prev) => [...prev, { role: "assistant", content: response.reply }]);
+      if (response.updated) {
+        setPreviewRev((rev) => Math.max(rev + 1, response.revision + 1));
+      }
+    } catch (caught) {
+      setChatMessages((prev) => [
+        ...prev,
+        {
+          role: "assistant",
+          content: caught instanceof ApiError ? `Could not apply change: ${caught.message}` : "Could not apply change.",
+        },
+      ]);
+    } finally {
+      setChatBusy(false);
+    }
+  }
+
+  async function runOnEmulator() {
+    if (!build) return;
+    setLaunchingEmulator(true);
+    setEmulatorStatus(null);
+    try {
+      const result = await api.launchEmulator(build.id);
+      setEmulatorStatus(result.message ?? (result.launched ? "Emulator launched." : "Opened browser emulator."));
+      setPreviewMode("emulator");
+    } catch (caught) {
+      setEmulatorStatus(caught instanceof ApiError ? caught.message : "Could not launch emulator");
+      setPreviewMode("emulator");
+    } finally {
+      setLaunchingEmulator(false);
+    }
+  }
+
   if (!loaded) {
     return <p className="text-sm text-slate-400">Loading export…</p>;
   }
@@ -151,9 +229,46 @@ export function Explorer({ projectId }: { projectId: string }) {
         </div>
         <div className="flex flex-wrap items-center gap-3">
           {build && <StatusPill value={build.status} />}
-          {archive && (
-            <a className="btn-primary" href={api.artifactUrl(archive.id)}>
-              Export application (.zip)
+          {build?.status === "completed" && (
+            <>
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => setPreviewMode(previewMode === "web" ? "none" : "web")}
+              >
+                {previewMode === "web" ? "Hide preview" : "Preview in browser"}
+              </button>
+              <a
+                className="btn-secondary"
+                href={api.previewUrl(build.id, previewRev)}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Open preview tab ↗
+              </a>
+              <button
+                type="button"
+                className={previewInfo?.is_mobile ? "btn-primary" : "btn-secondary"}
+                disabled={launchingEmulator}
+                onClick={() => void runOnEmulator()}
+              >
+                {launchingEmulator
+                  ? "Launching emulator…"
+                  : previewInfo?.is_mobile
+                    ? "Run on emulator"
+                    : "Mobile emulator"}
+              </button>
+              <a className="btn-secondary" href={api.codeDownloadUrl(build.id)}>
+                Download code (.zip)
+              </a>
+              <a className="btn-primary" href={api.executableDownloadUrl(build.id)}>
+                Download executable (.exe)
+              </a>
+            </>
+          )}
+          {!build && archive && (
+            <a className="btn-secondary" href={api.artifactUrl(archive.id)}>
+              Export (.zip)
             </a>
           )}
           {manifestArtifact && (
@@ -163,6 +278,165 @@ export function Explorer({ projectId }: { projectId: string }) {
           )}
         </div>
       </div>
+
+      {build?.status === "completed" && previewMode !== "none" && (
+        <section className="card space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-semibold">
+                {previewMode === "emulator" ? "Mobile emulator preview" : "Live app preview & editor"}
+              </h2>
+              {emulatorStatus && <p className="text-xs text-indigo-300">{emulatorStatus}</p>}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                className={`btn-secondary px-2.5 py-1 text-xs ${previewMode === "web" ? "border-indigo-500 text-indigo-200" : ""}`}
+                onClick={() => setPreviewMode("web")}
+              >
+                Desktop Web
+              </button>
+              <button
+                type="button"
+                className={`btn-secondary px-2.5 py-1 text-xs ${previewMode === "emulator" ? "border-indigo-500 text-indigo-200" : ""}`}
+                onClick={() => setPreviewMode("emulator")}
+              >
+                Mobile Emulator
+              </button>
+              {previewMode === "emulator" && (
+                <>
+                  <button
+                    type="button"
+                    className={`btn-secondary px-2.5 py-1 text-xs ${emulatorDevice === "pixel" ? "border-indigo-500 text-indigo-200" : ""}`}
+                    onClick={() => setEmulatorDevice("pixel")}
+                  >
+                    Pixel 8
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn-secondary px-2.5 py-1 text-xs ${emulatorDevice === "iphone" ? "border-indigo-500 text-indigo-200" : ""}`}
+                    onClick={() => setEmulatorDevice("iphone")}
+                  >
+                    iPhone 15
+                  </button>
+                </>
+              )}
+              <a
+                className="btn-secondary px-2.5 py-1 text-xs"
+                href={api.previewUrl(build.id, previewRev)}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Full tab ↗
+              </a>
+              <button
+                type="button"
+                className="btn-secondary px-2.5 py-1 text-xs"
+                onClick={() => setPreviewMode("none")}
+              >
+                Close
+              </button>
+            </div>
+          </div>
+
+          <div className="grid gap-4 xl:grid-cols-[1fr_340px]">
+            <div>
+              {previewMode === "emulator" ? (
+                <div className="flex justify-center rounded-xl bg-slate-950/70 p-4">
+                  <div
+                    className="overflow-hidden rounded-[36px] border-[8px] border-slate-700 bg-slate-950 shadow-2xl"
+                    style={{
+                      width: emulatorDevice === "pixel" ? 412 : 393,
+                      height: 680,
+                    }}
+                  >
+                    <iframe
+                      key={`emu-${previewRev}`}
+                      title="Mobile emulator preview"
+                      src={api.previewUrl(build.id, previewRev)}
+                      className="h-full w-full border-0"
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div className="overflow-hidden rounded-xl border border-slate-800 bg-slate-950">
+                  <iframe
+                    key={`web-${previewRev}`}
+                    title="Web application preview"
+                    src={api.previewUrl(build.id, previewRev)}
+                    className="h-[640px] w-full border-0"
+                  />
+                </div>
+              )}
+            </div>
+
+            <aside className="flex h-[640px] flex-col rounded-xl border border-slate-800 bg-slate-950/70 p-3">
+              <div className="border-b border-slate-800 pb-2">
+                <h3 className="text-sm font-semibold text-slate-100">Customize with Agent</h3>
+                <p className="text-[11px] text-slate-500">
+                  Ask for changes here — updates apply live and are included in your code &amp; executable downloads.
+                </p>
+              </div>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {[
+                  "Switch theme to emerald green",
+                  "Add a search bar",
+                  "Switch to light mode",
+                ].map((suggestion) => (
+                  <button
+                    key={suggestion}
+                    type="button"
+                    disabled={chatBusy}
+                    onClick={() => void sendPreviewEdit(suggestion)}
+                    className="rounded-full border border-slate-800 bg-slate-900 px-2.5 py-1 text-[11px] text-slate-300 hover:border-indigo-500 hover:text-indigo-200"
+                  >
+                    {suggestion}
+                  </button>
+                ))}
+              </div>
+              <div className="mt-3 flex-1 space-y-2 overflow-y-auto pr-1 text-xs">
+                {chatMessages.map((msg, idx) => (
+                  <div
+                    key={`${msg.role}-${idx}`}
+                    className={`rounded-lg px-3 py-2 ${
+                      msg.role === "user"
+                        ? "ml-6 bg-indigo-600/30 text-indigo-100 border border-indigo-500/40"
+                        : "mr-4 bg-slate-900 text-slate-300 border border-slate-800"
+                    }`}
+                  >
+                    <p className="mb-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                      {msg.role === "user" ? "You" : "Reforge Agent"}
+                    </p>
+                    <p className="whitespace-pre-wrap">{msg.content}</p>
+                  </div>
+                ))}
+              </div>
+              <form
+                className="mt-3 flex gap-2 border-t border-slate-800 pt-2"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void sendPreviewEdit();
+                }}
+              >
+                <input
+                  className="input py-1.5 text-xs"
+                  placeholder="Ask the agent to change the app…"
+                  value={chatInput}
+                  onChange={(event) => setChatInput(event.target.value)}
+                  disabled={chatBusy}
+                />
+                <button
+                  type="submit"
+                  className="btn-primary px-3 py-1.5 text-xs"
+                  disabled={chatBusy || !chatInput.trim()}
+                >
+                  {chatBusy ? "Applying…" : "Send"}
+                </button>
+              </form>
+            </aside>
+          </div>
+        </section>
+      )}
 
       {error && (
         <p className="rounded-xl border border-rose-800 bg-rose-950/40 px-4 py-3 text-sm text-rose-200">
@@ -176,18 +450,28 @@ export function Explorer({ projectId }: { projectId: string }) {
         </div>
       ) : (
         <>
-          <section className="card grid gap-4 md:grid-cols-4">
+          <section className="card grid gap-4 md:grid-cols-5">
             <div>
-              <p className="label">Files</p>
-              <p className="text-lg font-semibold">{manifest.files.length}</p>
+              <p className="label">Extracted / Generated</p>
+              <p className="text-lg font-semibold">
+                {manifest.files.length} / {manifest.generated_files?.length ?? 0}
+              </p>
             </div>
             <div>
               <p className="label">Sources</p>
               <p className="text-lg font-semibold">{manifest.sources.length}</p>
             </div>
             <div>
-              <p className="label">Blueprint version</p>
-              <p className="text-lg font-semibold">v{manifest.blueprint_version}</p>
+              <p className="label">Extracted ratio</p>
+              <p className="text-lg font-semibold">
+                {manifest.composition
+                  ? `${Math.round(manifest.composition.extracted_to_total_ratio * 100)}%`
+                  : "—"}
+              </p>
+            </div>
+            <div>
+              <p className="label">Review verdict</p>
+              <p className="text-lg font-semibold">{review?.verdict ?? "—"}</p>
             </div>
             <div>
               <p className="label">Validation</p>
@@ -196,6 +480,30 @@ export function Explorer({ projectId }: { projectId: string }) {
               </p>
             </div>
           </section>
+
+          {review && (
+            <section className="card space-y-2">
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="text-lg font-semibold">Independent review</h2>
+                <StatusPill value={review.verdict} />
+              </div>
+              <p className="text-xs text-slate-400">
+                Attribution: {review.attribution_complete ? "complete" : "incomplete"} · Architecture:{" "}
+                {review.architecture_conformant ? "conformant" : "conflicts detected"} ·{" "}
+                {review.findings.length} finding(s)
+              </p>
+              {review.findings.length > 0 && (
+                <ul className="space-y-1.5 pt-2 text-xs text-slate-300">
+                  {review.findings.map((finding, idx) => (
+                    <li key={`${finding.category}-${idx}`} className="rounded border border-slate-800 px-2.5 py-1.5">
+                      <span className="font-semibold uppercase text-amber-300">{finding.severity}</span>{" "}
+                      <span className="text-slate-500">[{finding.category}]</span> {finding.message}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
 
           <div className="grid gap-6 lg:grid-cols-[260px_1fr]">
             <section className="card max-h-[560px] overflow-y-auto">

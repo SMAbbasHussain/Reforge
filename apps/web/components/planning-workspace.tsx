@@ -34,6 +34,8 @@ export function PlanningWorkspace({ projectId }: { projectId: string }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [idea, setIdea] = useState(DEFAULT_IDEA);
+  const [ideaInitialized, setIdeaInitialized] = useState(false);
+  const [showJsonEditor, setShowJsonEditor] = useState(false);
   const [editor, setEditor] = useState<string | null>(null);
   const [comment, setComment] = useState("");
 
@@ -47,6 +49,10 @@ export function PlanningWorkspace({ projectId }: { projectId: string }) {
         api.listBuilds(projectId),
       ]);
       setData({ project, versions, candidates, approvals, builds });
+      if (!ideaInitialized && project.description.trim().length > 0) {
+        setIdea(project.description);
+        setIdeaInitialized(true);
+      }
       setError(null);
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 401) {
@@ -55,7 +61,7 @@ export function PlanningWorkspace({ projectId }: { projectId: string }) {
       }
       setError(caught instanceof ApiError ? caught.message : "Could not load the project");
     }
-  }, [projectId, router]);
+  }, [projectId, router, ideaInitialized]);
 
   useEffect(() => {
     void load();
@@ -250,6 +256,46 @@ export function PlanningWorkspace({ projectId }: { projectId: string }) {
 
       {current && document && (
         <>
+          <section className="card border-indigo-500/30 bg-indigo-950/20 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-lg font-semibold text-indigo-100">
+                What Reforge gathered from your idea
+              </h2>
+              <span className="chip">Blueprint v{current.version}</span>
+            </div>
+            <p className="text-sm text-slate-300">
+              {document.project?.description || data.project.description || idea}
+            </p>
+            <div className="grid gap-3 pt-1 sm:grid-cols-2 lg:grid-cols-4 text-xs">
+              <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3">
+                <p className="text-slate-500 uppercase tracking-wide">Platforms</p>
+                <p className="mt-1 font-semibold text-slate-100">
+                  {(document.project?.targets ?? ["web"]).join(", ")}
+                </p>
+              </div>
+              <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3">
+                <p className="text-slate-500 uppercase tracking-wide">Scope</p>
+                <p className="mt-1 font-semibold text-slate-100">
+                  {requirements.length} requirements · {modules.length} modules
+                </p>
+              </div>
+              <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3">
+                <p className="text-slate-500 uppercase tracking-wide">Target Chassis</p>
+                <p className="mt-1 font-semibold text-slate-100">
+                  {String(document.target_chassis?.framework ?? "nextjs")} /{" "}
+                  {String(document.target_chassis?.orm ?? "drizzle")}
+                </p>
+              </div>
+              <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3">
+                <p className="text-slate-500 uppercase tracking-wide">License &amp; Approval</p>
+                <p className="mt-1 font-semibold text-slate-100">
+                  {String(document.target_license ?? "PROPRIETARY")} ·{" "}
+                  {approval ? "Approved" : "Needs approval"}
+                </p>
+              </div>
+            </div>
+          </section>
+
           <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
             <section className="card space-y-4">
               <h2 className="text-lg font-semibold">Requirements</h2>
@@ -292,9 +338,23 @@ export function PlanningWorkspace({ projectId }: { projectId: string }) {
                   </dd>
                 </div>
                 <div className="flex justify-between gap-3">
+                  <dt className="text-slate-400">Target license</dt>
+                  <dd className="text-right font-mono text-xs">
+                    {String(document.target_license ?? data.project.target_license ?? "PROPRIETARY")}
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-3">
+                  <dt className="text-slate-400">Target chassis</dt>
+                  <dd className="text-right text-xs">
+                    {String(document.target_chassis?.framework ?? "nextjs")} ·{" "}
+                    {String(document.target_chassis?.orm ?? "drizzle")} ·{" "}
+                    {String(document.target_chassis?.styling ?? "tailwind")}
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-3">
                   <dt className="text-slate-400">Integration</dt>
                   <dd className="text-right">
-                    {String(document.architecture?.integration_strategy ?? "source_extraction")}
+                    {String(document.architecture?.integration_strategy ?? "composition_spectrum")}
                   </dd>
                 </div>
                 <div className="flex justify-between gap-3">
@@ -306,6 +366,15 @@ export function PlanningWorkspace({ projectId }: { projectId: string }) {
                   <dd className="text-right">{(document.open_questions ?? []).length}</dd>
                 </div>
               </dl>
+              {(document.open_questions ?? []).length > 0 && (
+                <ul className="space-y-1.5 border-t border-slate-800 pt-3 text-xs text-slate-400">
+                  {(document.open_questions ?? []).map((item) => (
+                    <li key={item.id}>
+                      <span className="font-semibold text-indigo-300">?</span> {item.question}
+                    </li>
+                  ))}
+                </ul>
+              )}
               {(document.risks ?? []).length > 0 && (
                 <ul className="space-y-2 border-t border-slate-800 pt-3 text-xs text-slate-400">
                   {(document.risks ?? []).map((risk) => (
@@ -329,7 +398,10 @@ export function PlanningWorkspace({ projectId }: { projectId: string }) {
                 <div key={module.id} className="rounded-xl border border-slate-800 bg-slate-950/60 p-4">
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="text-sm font-semibold">{module.name}</h3>
-                    <span className="chip">{module.id}</span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="chip">{module.composition_strategy ?? "extract"}</span>
+                      <span className="chip">{module.id}</span>
+                    </div>
                   </div>
                   <p className="mt-1 text-xs text-slate-400">{module.purpose}</p>
                   <div className="mt-3 space-y-1 text-[11px] text-slate-400">
@@ -373,36 +445,50 @@ export function PlanningWorkspace({ projectId }: { projectId: string }) {
 
           <section className="card space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-lg font-semibold">Blueprint editor</h2>
+              <div>
+                <h2 className="text-lg font-semibold">Advanced blueprint JSON editor</h2>
+                <p className="text-xs text-slate-500">
+                  Optional: edit the raw blueprint JSON directly. Material changes create a new version requiring fresh approval.
+                </p>
+              </div>
               <div className="flex gap-2">
                 <button
                   className="btn-secondary"
                   type="button"
-                  onClick={() => setEditor(JSON.stringify(document, null, 2))}
-                  disabled={busy !== null}
+                  onClick={() => setShowJsonEditor((prev) => !prev)}
                 >
-                  Reset
+                  {showJsonEditor ? "Hide JSON editor" : "Edit JSON"}
                 </button>
-                <button
-                  className="btn-primary"
-                  type="button"
-                  onClick={() => void saveEdits()}
-                  disabled={busy !== null || editor === null}
-                >
-                  {busy === "save" ? "Saving…" : "Save as new version"}
-                </button>
+                {showJsonEditor && (
+                  <>
+                    <button
+                      className="btn-secondary"
+                      type="button"
+                      onClick={() => setEditor(JSON.stringify(document, null, 2))}
+                      disabled={busy !== null}
+                    >
+                      Reset
+                    </button>
+                    <button
+                      className="btn-primary"
+                      type="button"
+                      onClick={() => void saveEdits()}
+                      disabled={busy !== null || editor === null}
+                    >
+                      {busy === "save" ? "Saving…" : "Save as new version"}
+                    </button>
+                  </>
+                )}
               </div>
             </div>
-            <p className="text-xs text-slate-500">
-              Editing writes an immutable new version. Material changes require a fresh approval
-              before Build Mode can start.
-            </p>
-            <textarea
-              className="input min-h-[260px] font-mono text-xs"
-              spellCheck={false}
-              value={editor ?? ""}
-              onChange={(event) => setEditor(event.target.value)}
-            />
+            {showJsonEditor && (
+              <textarea
+                className="input min-h-[260px] font-mono text-xs"
+                spellCheck={false}
+                value={editor ?? ""}
+                onChange={(event) => setEditor(event.target.value)}
+              />
+            )}
             {current.change_summary?.changed_sections &&
               current.change_summary.changed_sections.length > 0 && (
                 <p className="text-[11px] text-slate-500">
@@ -512,6 +598,7 @@ export function PlanningWorkspace({ projectId }: { projectId: string }) {
                       <th className="pb-2 pr-3">License</th>
                       <th className="pb-2 pr-3">Rank</th>
                       <th className="pb-2 pr-3">Score</th>
+                      <th className="pb-2 pr-3">Chassis</th>
                       <th className="pb-2 pr-3">Decision</th>
                       <th className="pb-2">Evidence</th>
                     </tr>
@@ -533,6 +620,9 @@ export function PlanningWorkspace({ projectId }: { projectId: string }) {
                         <td className="py-2 pr-3">{candidate.repository.license_spdx ?? "unknown"}</td>
                         <td className="py-2 pr-3">#{candidate.rank}</td>
                         <td className="py-2 pr-3">{Number(candidate.scores.total ?? 0).toFixed(2)}</td>
+                        <td className="py-2 pr-3">
+                          {Number(candidate.chassis_alignment ?? candidate.scores.chassis_alignment ?? 0).toFixed(2)}
+                        </td>
                         <td className="py-2 pr-3">{candidate.decision}</td>
                         <td className="py-2 text-slate-500">
                           {String(

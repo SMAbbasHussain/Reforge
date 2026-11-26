@@ -13,6 +13,7 @@ export type Project = {
   name: string;
   description: string;
   status: string;
+  target_license?: string;
   current_blueprint_version_id: string | null;
   created_at: string;
   updated_at: string;
@@ -62,6 +63,7 @@ export type Candidate = {
   repository_id: string;
   decision: string;
   rank: number;
+  chassis_alignment?: number;
   scores: Record<string, number>;
   evidence: Record<string, unknown>;
   decision_reason: string;
@@ -145,6 +147,58 @@ export type ManifestFile = {
   license_spdx: string | null;
 };
 
+export type EmulatorDevice = {
+  platform: string;
+  id: string;
+  name: string;
+};
+
+export type PreviewInfo = {
+  build_id: string;
+  status: string;
+  targets: string[];
+  is_web: boolean;
+  is_mobile: boolean;
+  preview_url: string;
+  available_emulators: EmulatorDevice[];
+};
+
+export type EmulatorLaunchResult = {
+  mode: "local_emulator" | "browser_emulator";
+  launched: boolean;
+  preview_url: string;
+  platform?: string;
+  device?: string;
+  message?: string;
+};
+
+export type PreviewChatMessage = {
+  role: "user" | "assistant";
+  content: string;
+};
+
+export type PreviewChatResponse = {
+  reply: string;
+  updated: boolean;
+  revision: number;
+  preview_url: string;
+  project_name: string;
+};
+
+export type ReviewFinding = {
+  severity: "info" | "low" | "medium" | "high" | "critical";
+  category: string;
+  path?: string | null;
+  message: string;
+};
+
+export type ReviewReport = {
+  verdict: "pass" | "needs_changes" | "fail";
+  findings: ReviewFinding[];
+  attribution_complete: boolean;
+  architecture_conformant: boolean;
+};
+
 export type BuildManifest = {
   manifest_version: string;
   project_id: string;
@@ -158,6 +212,23 @@ export type BuildManifest = {
     extracted_paths: string[];
   }[];
   files: ManifestFile[];
+  generated_files?: {
+    path: string;
+    digest: string;
+    composition_strategy: string;
+    module_id: string;
+    reason?: string;
+  }[];
+  module_composition?: Record<string, string>;
+  composition?: {
+    extracted_lines: number;
+    generated_glue_lines: number;
+    total_lines: number;
+    extracted_to_total_ratio: number;
+    glue_to_extracted_ratio: number;
+    build_passed: boolean;
+    composition_strategies: Record<string, number>;
+  };
   transformations: { destination_path: string; transformation_type: string }[];
   validation: {
     build_passed: boolean;
@@ -295,11 +366,32 @@ export const api = {
     request<Build>(`/api/builds/${buildId}/pause`, { method: "POST" }),
   resumeBuild: (buildId: string) =>
     request<Build>(`/api/builds/${buildId}/resume`, { method: "POST" }),
+  retryBuild: (buildId: string, stage?: string) =>
+    request<Build>(`/api/builds/${buildId}/retry`, {
+      method: "POST",
+      body: { stage: stage ?? null, auto_start: true },
+    }),
   cancelBuild: (buildId: string) =>
     request<Build>(`/api/builds/${buildId}/cancel`, { method: "POST" }),
 
   listBuildArtifacts: (buildId: string) =>
     request<Artifact[]>(`/api/builds/${buildId}/artifacts`),
+  previewInfo: (buildId: string) =>
+    request<PreviewInfo>(`/api/builds/${buildId}/preview-info`),
+  previewUrl: (buildId: string, rev?: number) =>
+    rev ? `/api/builds/${buildId}/preview?rev=${rev}` : `/api/builds/${buildId}/preview`,
+  previewChat: (buildId: string, message: string, history: PreviewChatMessage[]) =>
+    request<PreviewChatResponse>(`/api/builds/${buildId}/preview/chat`, {
+      method: "POST",
+      body: { message, history },
+    }),
+  codeDownloadUrl: (buildId: string) => `/api/builds/${buildId}/download/code`,
+  executableDownloadUrl: (buildId: string) => `/api/builds/${buildId}/download/executable`,
+  launchEmulator: (buildId: string, platform?: string, deviceId?: string) =>
+    request<EmulatorLaunchResult>(`/api/builds/${buildId}/emulator/launch`, {
+      method: "POST",
+      body: { platform: platform ?? null, device_id: deviceId ?? null },
+    }),
   artifactJson: async <T>(artifactId: string): Promise<T> =>
     (await (await artifactBody(artifactId)).json()) as T,
   artifactText: async (artifactId: string): Promise<string> =>

@@ -114,7 +114,13 @@ export function BuildTimeline({ projectId }: { projectId: string }) {
     const onEvent = (event: Event) => {
       const message = event as MessageEvent<string>;
       try {
-        setEvents((previous) => [...previous.slice(-99), JSON.parse(message.data) as EventRow]);
+        const parsed = JSON.parse(message.data) as EventRow;
+        setEvents((previous) => {
+          if (previous.some((row) => row.id === parsed.id)) {
+            return previous;
+          }
+          return [...previous.slice(-99), parsed];
+        });
       } catch {
         // ignore malformed frames; polling still reconciles the view
       }
@@ -245,6 +251,20 @@ export function BuildTimeline({ projectId }: { projectId: string }) {
                   Resume
                 </button>
               )}
+              {build.status === "failed" && (
+                <button
+                  className="btn-primary"
+                  type="button"
+                  onClick={() =>
+                    void control("retry", () =>
+                      api.retryBuild(build.id, build.current_stage ?? undefined),
+                    )
+                  }
+                  disabled={busy !== null}
+                >
+                  {busy === "retry" ? "Retrying…" : "Retry failed stage"}
+                </button>
+              )}
               {(build.status === "running" || build.status === "pending" || build.status === "paused") && (
                 <button
                   className="btn-danger"
@@ -256,9 +276,17 @@ export function BuildTimeline({ projectId }: { projectId: string }) {
                 </button>
               )}
               {build.status === "completed" && (
-                <Link href={`/projects/${projectId}/explorer`} className="btn-primary">
-                  Open explorer
-                </Link>
+                <>
+                  <Link href={`/projects/${projectId}/explorer`} className="btn-primary">
+                    Preview &amp; customize app
+                  </Link>
+                  <a href={api.codeDownloadUrl(build.id)} className="btn-secondary">
+                    Download code (.zip)
+                  </a>
+                  <a href={api.executableDownloadUrl(build.id)} className="btn-secondary">
+                    Download executable (.exe)
+                  </a>
+                </>
               )}
             </div>
           </section>
@@ -286,22 +314,44 @@ export function BuildTimeline({ projectId }: { projectId: string }) {
             <ol className="mt-4 space-y-1">
               {STAGES.map((stage) => {
                 const info = build.stages[stage.key];
+                const canRetryStage =
+                  (build.status === "failed" || build.status === "paused") &&
+                  (info?.status === "failed" || info?.status === "completed");
                 return (
                   <li
                     key={stage.key}
-                    className="flex items-center gap-3 rounded-lg px-2 py-1.5 text-sm hover:bg-slate-800/40"
+                    className="rounded-lg px-2 py-1.5 text-sm hover:bg-slate-800/40"
                   >
-                    <span className={`h-2 w-2 rounded-full ${stageTone(info?.status)}`} />
-                    <span className="flex-1 text-slate-200">{stage.label}</span>
-                    {info?.attempts && info.attempts > 1 && (
-                      <span className="text-[11px] text-amber-300">attempt {info.attempts}</span>
+                    <div className="flex items-center gap-3">
+                      <span className={`h-2 w-2 rounded-full ${stageTone(info?.status)}`} />
+                      <span className="flex-1 text-slate-200">{stage.label}</span>
+                      {info?.attempts && info.attempts > 1 && (
+                        <span className="text-[11px] text-amber-300">attempt {info.attempts}</span>
+                      )}
+                      {typeof info?.duration_ms === "number" && (
+                        <span className="text-[11px] text-slate-500">{info.duration_ms} ms</span>
+                      )}
+                      {canRetryStage && (
+                        <button
+                          type="button"
+                          className="btn-secondary px-2 py-0.5 text-[11px]"
+                          disabled={busy !== null}
+                          onClick={() =>
+                            void control(`retry-${stage.key}`, () =>
+                              api.retryBuild(build.id, stage.key),
+                            )
+                          }
+                        >
+                          Retry from here
+                        </button>
+                      )}
+                      <span className="w-24 text-right text-[11px] uppercase tracking-wide text-slate-500">
+                        {info?.status ?? "pending"}
+                      </span>
+                    </div>
+                    {info?.error && (
+                      <p className="mt-1 pl-5 font-mono text-[11px] text-rose-300">{info.error}</p>
                     )}
-                    {typeof info?.duration_ms === "number" && (
-                      <span className="text-[11px] text-slate-500">{info.duration_ms} ms</span>
-                    )}
-                    <span className="w-24 text-right text-[11px] uppercase tracking-wide text-slate-500">
-                      {info?.status ?? "pending"}
-                    </span>
                   </li>
                 );
               })}
