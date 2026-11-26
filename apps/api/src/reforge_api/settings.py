@@ -46,16 +46,28 @@ class Settings(BaseSettings):
     llm_provider: str = "fake"
     llm_api_key: str = ""
     llm_base_url: str = "https://api.aimlapi.com/v1"
+    # Multi-provider routing (e.g. Gemini for planning + OpenRouter free models for the rest)
+    gemini_api_key: str = ""
+    gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai"
+    open_router_key: str = ""
+    openrouter_base_url: str = "https://openrouter.ai/api/v1"
+    llm_planning_provider: str = ""
+    llm_embedding_provider: str = ""
+    llm_planning_fallback_models: str = "gemini-3-flash-preview,gemini-3.1-flash-lite"
+    llm_fallback_models: str = ""
+    llm_max_retries: int = 1
     llm_model_planning: str = "openai/gpt-4o"
     llm_model_requirements: str = "openai/gpt-4o-mini"
     llm_model_decomposition: str = "openai/gpt-4o-mini"
+    llm_model_architecture: str = ""
     llm_model_analysis: str = "anthropic/claude-3-5-sonnet"
     llm_model_selection: str = "openai/gpt-4o"
     llm_model_integration: str = "anthropic/claude-3-5-sonnet"
     llm_model_repair: str = "anthropic/claude-3-5-sonnet"
+    llm_model_review: str = ""
     llm_model_embedding: str = "openai/text-embedding-3-small"
     llm_embedding_dim: int = 1536
-    llm_timeout_seconds: float = 90.0
+    llm_timeout_seconds: float = 25.0
 
     # Execution
     sandbox_mode: str = "docker"
@@ -63,7 +75,10 @@ class Settings(BaseSettings):
     sandbox_cpu_limit: str = "2"
     sandbox_memory_mb: int = 2048
     sandbox_timeout_seconds: int = 900
+    sandbox_dependency_fetch_timeout_seconds: int = 600
     sandbox_network: str = "reforge-sandbox-net"
+    sandbox_egress_network: str = "reforge-egress"
+    sandbox_egress_proxy: str = "http://egress-proxy:3128"
 
     # Storage locations
     data_dir: Path = Path("./data")
@@ -76,6 +91,9 @@ class Settings(BaseSettings):
     discovery_max_files_per_candidate: int = 400
     discovery_max_bytes_per_candidate: int = 20_000_000
     discovery_max_candidates_retained: int = 60
+    discovery_max_api_inspections_per_module: int = 24
+    discovery_max_targeted_inspections_per_module: int = 6
+    discovery_max_clones_per_module: int = 1
 
     # Build orchestration
     build_max_repair_attempts: int = 2
@@ -100,13 +118,29 @@ class Settings(BaseSettings):
             "planning": self.llm_model_planning,
             "requirements": self.llm_model_requirements,
             "decomposition": self.llm_model_decomposition,
+            "architecture": self.llm_model_architecture or self.llm_model_planning,
             "analysis": self.llm_model_analysis,
             "selection": self.llm_model_selection,
             "integration": self.llm_model_integration,
             "repair": self.llm_model_repair,
+            "review": self.llm_model_review or self.llm_model_analysis,
             "embedding": self.llm_model_embedding,
         }
-        return mapping.get(task, self.llm_model_planning)
+        return self.llm_models.get(task) or mapping.get(task, self.llm_model_planning)
+
+    def fallback_models_list(self) -> list[str]:
+        return [
+            item.strip()
+            for item in self.llm_fallback_models.split(",")
+            if item.strip()
+        ]
+
+    def planning_fallback_models_list(self) -> list[str]:
+        return [
+            item.strip()
+            for item in self.llm_planning_fallback_models.split(",")
+            if item.strip()
+        ]
 
     @property
     def is_sqlite(self) -> bool:

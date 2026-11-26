@@ -187,7 +187,14 @@ class FakeLLMProvider:
         if task == "integration":
             return {"adapters": [], "notes": "No additional adapters required."}
         if task == "repair":
-            return {"patch": "", "explanation": "No deterministic repair available."}
+            return {"patch": "", "file_edits": [], "explanation": "No deterministic repair available."}
+        if task == "review":
+            return {
+                "verdict": "pass",
+                "findings": [],
+                "attribution_complete": True,
+                "architecture_conformant": True,
+            }
         return {}
 
     def _requirements(self, idea: str) -> dict[str, Any]:

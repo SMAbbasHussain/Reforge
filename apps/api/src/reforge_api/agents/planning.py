@@ -13,6 +13,136 @@ log = get_logger(__name__)
 
 MAX_CLARIFICATION_QUESTIONS = 5
 
+PACKAGE_HINTS: dict[str, list[str]] = {
+    "database": ["drizzle-orm"],
+    "orm": ["drizzle-orm"],
+    "queue": ["bullmq"],
+    "job": ["bullmq"],
+    "websocket": ["ws"],
+    "realtime": ["ws"],
+    "cache": ["ioredis"],
+    "validation": ["zod"],
+    "email": ["nodemailer"],
+    "storage": ["@aws-sdk/client-s3"],
+    "payment": ["stripe"],
+    "monitoring": ["@opentelemetry/api"],
+    "logger": ["pino"],
+}
+
+NATIVE_FEATURE_HINTS = (
+    "auth",
+    "message",
+    "chat",
+    "notification",
+    "file",
+    "profile",
+    "billing",
+    "search",
+    "feed",
+    "comment",
+    "dashboard",
+    "calendar",
+    "editor",
+)
+
+
+def infer_composition_strategy(module: dict[str, Any]) -> tuple[str, list[str]]:
+    """Choose a tier from the four-strategy spectrum (ADR 0004).
+
+    Infrastructure libraries are installed as packages with thin adapters;
+    vertical feature slices are extracted; heavily coupled UI or application
+    patterns are adapted into native code. Unknown modules start as ``extract``
+    because extraction still records full provenance.
+    """
+    declared = str(module.get("composition_strategy") or "").strip()
+    if declared in {"package", "extract", "adapt_pattern", "generate"}:
+        packages = [
+            str(value)
+            for value in module.get("package_dependencies") or []
+            if str(value).strip()
+        ]
+        return declared, packages
+
+    text = " ".join(
+        [
+            str(module.get("id") or ""),
+            str(module.get("name") or ""),
+            str(module.get("purpose") or ""),
+            *[str(value) for value in module.get("responsibilities") or []],
+            *[str(value) for value in module.get("technology_constraints") or []],
+        ]
+    ).lower()
+    for hint, packages in PACKAGE_HINTS.items():
+        if hint in text:
+            return "package", packages
+    if any(hint in text for hint in ("ui", "frontend", "component", "design system")):
+        return "adapt_pattern", []
+    if any(hint in text for hint in NATIVE_FEATURE_HINTS):
+        return "extract", []
+    return "extract", []
+
+
+def default_target_chassis(stack: dict[str, Any] | None = None) -> dict[str, Any]:
+    from reforge_blueprint_schema import TargetChassis
+
+    chassis = TargetChassis().model_dump(mode="json")
+    for key in ("framework", "orm", "database", "validation", "styling", "package_manager"):
+        value = (stack or {}).get(key)
+        if value:
+            chassis[key] = str(value)
+    if chassis["framework"] not in chassis["allowed_http_frameworks"]:
+        chassis["allowed_http_frameworks"] = [*chassis["allowed_http_frameworks"], chassis["framework"]]
+    if chassis["orm"] not in chassis["allowed_orms"]:
+        chassis["allowed_orms"] = [*chassis["allowed_orms"], chassis["orm"]]
+    if chassis["styling"] not in chassis["allowed_css_frameworks"]:
+        chassis["allowed_css_frameworks"] = [
+            *chassis["allowed_css_frameworks"],
+            chassis["styling"],
+        ]
+    return chassis
+
+
+def default_canonical_schema(data_models: list[str] | None = None) -> dict[str, Any]:
+    """Build one unified entity/port contract for the target application."""
+    models = [str(model) for model in (data_models or []) if str(model).strip()]
+    if not models:
+        models = ["User", "AuditEvent"]
+    entities: list[dict[str, Any]] = []
+    ports: list[str] = []
+    for model in dict.fromkeys(models):
+        name = re.sub(r"[^A-Za-z0-9]+", "", model) or "Entity"
+        table = re.sub(r"(?<!^)(?=[A-Z])", "_", name).lower()
+        if name.lower() in {"user", "account"}:
+            fields = [
+                {"name": "id", "type": "string", "nullable": False},
+                {"name": "email", "type": "string | null", "nullable": True},
+                {"name": "displayName", "type": "string", "nullable": False},
+                {"name": "createdAt", "type": "string", "nullable": False},
+            ]
+        else:
+            fields = [
+                {"name": "id", "type": "string", "nullable": False},
+                {"name": "createdAt", "type": "string", "nullable": False},
+                {"name": "updatedAt", "type": "string", "nullable": False},
+            ]
+        port = f"{name}Repository"
+        entities.append(
+            {
+                "name": name,
+                "table": table,
+                "fields": fields,
+                "repository_interface": port,
+            }
+        )
+        ports.append(port)
+    return {
+        "database": "postgresql",
+        "orm": "drizzle",
+        "migration_strategy": "generated",
+        "entities": entities,
+        "repository_ports": ports,
+    }
+
 
 def slugify(value: str) -> str:
     slug = re.sub(r"[^a-z0-9]+", "-", value.lower()).strip("-")
@@ -48,6 +178,17 @@ def _fallback_requirements(idea: str) -> list[dict[str, Any]]:
     ]
 
 
+def _fallback_decomposition(idea: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    from reforge_api.providers.llm.fake import FakeLLMProvider
+
+    payload = FakeLLMProvider()._decomposition(idea)
+    modules = _normalize_modules(payload.get("modules"), idea)
+    deps = _normalize_dependencies(
+        payload.get("module_dependencies"), {module["id"] for module in modules}
+    )
+    return modules, deps
+
+
 def _fallback_modules(idea: str) -> list[dict[str, Any]]:
     return [
         {
@@ -60,6 +201,8 @@ def _fallback_modules(idea: str) -> list[dict[str, Any]]:
             "technology_constraints": ["typescript"],
             "provides": ["CoreService"],
             "requires": [],
+            "composition_strategy": "generate",
+            "package_dependencies": [],
         }
     ]
 
@@ -78,26 +221,32 @@ def _normalize_modules(raw: Any, idea: str) -> list[dict[str, Any]]:
             if not module_id or module_id in seen:
                 continue
             seen.add(module_id)
-            modules.append(
-                {
-                    "id": module_id,
-                    "name": name,
-                    "purpose": str(item.get("purpose") or ""),
-                    "responsibilities": [str(value) for value in item.get("responsibilities") or []],
-                    "functional_requirements": [
-                        str(value) for value in item.get("functional_requirements") or []
-                    ],
-                    "non_functional_requirements": [
-                        str(value) for value in item.get("non_functional_requirements") or []
-                    ],
-                    "technology_constraints": [
-                        str(value) for value in item.get("technology_constraints") or []
-                    ],
-                    "provides": [str(value) for value in item.get("provides") or []],
-                    "requires": [str(value) for value in item.get("requires") or []],
-                    "status": "proposed",
-                }
-            )
+            normalized = {
+                "id": module_id,
+                "name": name,
+                "purpose": str(item.get("purpose") or ""),
+                "responsibilities": [str(value) for value in item.get("responsibilities") or []],
+                "functional_requirements": [
+                    str(value) for value in item.get("functional_requirements") or []
+                ],
+                "non_functional_requirements": [
+                    str(value) for value in item.get("non_functional_requirements") or []
+                ],
+                "technology_constraints": [
+                    str(value) for value in item.get("technology_constraints") or []
+                ],
+                "provides": [str(value) for value in item.get("provides") or []],
+                "requires": [str(value) for value in item.get("requires") or []],
+                "composition_strategy": item.get("composition_strategy"),
+                "package_dependencies": [
+                    str(value) for value in item.get("package_dependencies") or []
+                ],
+                "status": "proposed",
+            }
+            strategy, packages = infer_composition_strategy(normalized)
+            normalized["composition_strategy"] = strategy
+            normalized["package_dependencies"] = packages
+            modules.append(normalized)
     if not modules:
         modules = _fallback_modules(idea)
     return modules
@@ -201,6 +350,24 @@ class PlanningAgent:
                 for index, item in enumerate(requirements[:24], start=1):
                     if not isinstance(item, dict) or not item.get("statement"):
                         continue
+                    raw_statement = str(item["statement"]).strip()
+                    raw_criteria = item.get("acceptance_criteria") or []
+                    criteria = [
+                        {
+                            "id": slugify(str(criterion.get("id") or f"ac-{index}-{c_idx}")),
+                            "statement": str(criterion.get("statement") or "Verified by an automated test"),
+                        }
+                        for c_idx, criterion in enumerate(raw_criteria, start=1)
+                        if isinstance(criterion, dict) and criterion.get("statement")
+                    ]
+                    if not criteria and "acceptance criteria:" in raw_statement.lower():
+                        parts = re.split(r"acceptance criteria:\s*", raw_statement, maxsplit=1, flags=re.IGNORECASE)
+                        raw_statement = parts[0].strip(" .")
+                        criteria = [
+                            {"id": f"ac-{index}-{c_idx}", "statement": piece.strip(" .")}
+                            for c_idx, piece in enumerate(re.split(r"[;\n]+", parts[1]), start=1)
+                            if piece.strip(" .")
+                        ]
                     normalised.append(
                         {
                             "id": slugify(str(item.get("id") or f"req-{index}")),
@@ -208,20 +375,13 @@ class PlanningAgent:
                             if item.get("type")
                             in {"functional", "non_functional", "constraint", "preference"}
                             else "functional",
-                            "statement": str(item["statement"]),
+                            "statement": raw_statement,
                             "priority": str(item.get("priority") or "should"),
-                            "acceptance_criteria": [
-                                {
-                                    "id": slugify(str(criterion.get("id") or f"ac-{index}-1")),
-                                    "statement": str(criterion.get("statement") or "Verified by an automated test"),
-                                }
-                                for criterion in (item.get("acceptance_criteria") or [])
-                                if isinstance(criterion, dict)
-                            ]
+                            "acceptance_criteria": criteria
                             or [
                                 {
                                     "id": f"ac-{index}-1",
-                                    "statement": f"{item['statement']} is verified by an automated test",
+                                    "statement": f"{raw_statement} is verified by an automated test",
                                 }
                             ],
                             "source": item.get("source")
@@ -249,8 +409,10 @@ class PlanningAgent:
             )
         except (LLMProviderError, ValueError, TypeError) as exc:
             log.warning("decomposition_llm_failed", error=str(exc))
-            payload = {}
+            return _fallback_decomposition(idea)
 
+        if not payload.get("modules"):
+            return _fallback_decomposition(idea)
         modules = _normalize_modules(payload.get("modules"), idea)
         dependencies = _normalize_dependencies(
             payload.get("module_dependencies"), {module["id"] for module in modules}
@@ -281,7 +443,11 @@ class PlanningAgent:
             "runtime": "node",
             "package_manager": "npm",
             **{key: str(value) for key, value in stack.items()},
-            **constraints,
+            **{
+                key: str(value)
+                for key, value in constraints.items()
+                if key not in {"target_license", "target_chassis"}
+            },
         }
         risks = [
             {
@@ -330,14 +496,18 @@ class PlanningAgent:
             targets.append("mobile")
         if "desktop" in idea.lower():
             targets.append("desktop")
+        data_models = list(architecture.get("data_models", []))
         return {
-            "schema_version": "1.0",
+            "schema_version": "1.1",
             "project": {
                 "name": infer_project_name(idea),
                 "description": idea.strip()[:2000],
                 "targets": targets,
                 "constraints": constraints,
             },
+            "target_license": str(constraints.get("target_license") or "PROPRIETARY"),
+            "target_chassis": default_target_chassis(architecture.get("stack", {})),
+            "canonical_schema": default_canonical_schema(data_models),
             "requirements": requirements,
             "modules": modules,
             "module_dependencies": dependencies,
@@ -349,9 +519,9 @@ class PlanningAgent:
                     "src/shared",
                     "tests",
                 ],
-                "data_models": architecture.get("data_models", []),
+                "data_models": data_models,
                 "interfaces": sorted({value for module in modules for value in module.get("provides", [])}),
-                "integration_strategy": "source_extraction",
+                "integration_strategy": "composition_spectrum",
             },
             "risks": architecture.get("risks", []),
             "open_questions": (architecture.get("open_questions", []) + list(questions))[
