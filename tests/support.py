@@ -19,6 +19,8 @@ def module(
     provides: list[str] | None = None,
     requires: list[str] | None = None,
     responsibilities: list[str] | None = None,
+    composition_strategy: str = "extract",
+    package_dependencies: list[str] | None = None,
 ) -> dict[str, Any]:
     return {
         "id": module_id,
@@ -30,6 +32,8 @@ def module(
         "technology_constraints": ["typescript"],
         "provides": provides or [],
         "requires": requires or [],
+        "composition_strategy": composition_strategy,
+        "package_dependencies": package_dependencies or [],
         "status": "proposed",
     }
 
@@ -45,7 +49,7 @@ def blueprint_document(
         module("authentication", "Authentication", provides=["AuthenticatedUser"]),
         module("messaging", "Messaging", provides=["MessageService"], requires=["AuthenticatedUser"]),
     ]
-    dependencies = dependencies or [
+    dependencies = dependencies if dependencies is not None else [
         {
             "source_module_id": "messaging",
             "target_module_id": "authentication",
@@ -55,12 +59,46 @@ def blueprint_document(
         }
     ]
     return {
-        "schema_version": "1.0",
+        "schema_version": "1.1",
         "project": {
             "name": name,
             "description": "Fixture blueprint",
             "targets": ["web"],
             "constraints": {"language": "typescript"},
+        },
+        "target_license": "MIT",
+        "target_chassis": {
+            "name": "reforge-golden-stack",
+            "language": "typescript",
+            "runtime": "node",
+            "framework": "nextjs-app-router",
+            "orm": "drizzle",
+            "database": "postgresql",
+            "validation": "zod",
+            "styling": "tailwind",
+            "ui_primitives": "radix-shadcn",
+            "package_manager": "npm",
+            "allowed_http_frameworks": ["nextjs-app-router"],
+            "allowed_orms": ["drizzle"],
+            "allowed_css_frameworks": ["tailwind"],
+            "allowed_validation_libraries": ["zod"],
+        },
+        "canonical_schema": {
+            "database": "postgresql",
+            "orm": "drizzle",
+            "migration_strategy": "generated",
+            "entities": [
+                {
+                    "name": "User",
+                    "table": "user",
+                    "fields": [
+                        {"name": "id", "type": "string", "nullable": False},
+                        {"name": "email", "type": "string | null", "nullable": True},
+                    ],
+                    "repository_interface": "UserRepository",
+                }
+            ],
+            "repository_ports": ["UserRepository"],
         },
         "requirements": [
             {
@@ -78,7 +116,7 @@ def blueprint_document(
         "architecture": {
             "stack": stack or {"language": "typescript", "runtime": "node", "package_manager": "npm"},
             "data_models": ["User", "Message"],
-            "integration_strategy": "source_extraction",
+            "integration_strategy": "composition_spectrum",
         },
         "risks": [],
         "open_questions": [],

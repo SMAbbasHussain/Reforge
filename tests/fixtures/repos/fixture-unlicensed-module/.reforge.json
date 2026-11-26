@@ -1,0 +1,12 @@
+{
+  "id": "repo-fixture-unlicensed-module",
+  "owner": "fixtures",
+  "name": "fixture-unlicensed-module",
+  "description": "TypeScript notification helper with no license file; the policy engine must default-deny it",
+  "license": null,
+  "language": "TypeScript",
+  "topics": ["notification", "alert"],
+  "stars": 12,
+  "hidden": true,
+  "url": "https://example.invalid/fixtures/fixture-unlicensed-module"
+}

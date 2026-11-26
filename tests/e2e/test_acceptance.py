@@ -53,7 +53,9 @@ async def test_idea_to_working_exported_application(client: AsyncClient, session
 
     blueprint_id = planned["blueprint_version_id"]
     detail = (await client.get(f"/api/blueprints/{blueprint_id}")).json()
-    assert detail["document"]["architecture"]["integration_strategy"] == "source_extraction"
+    assert detail["document"]["architecture"]["integration_strategy"] == "composition_spectrum"
+    assert detail["document"]["target_license"]
+    assert detail["document"]["target_chassis"]["orm"] == "drizzle"
 
     # 8. candidates are compared with inspectable evidence before approval of the build
     discovery = await client.post(f"/api/blueprints/{blueprint_id}/discovery", json={})
@@ -62,6 +64,7 @@ async def test_idea_to_working_exported_application(client: AsyncClient, session
     auth_candidates = [row for row in candidates if row["module_id"] == "authentication"]
     assert len(auth_candidates) >= 3  # 3. multiple implementations per module
     assert all("total" in row["scores"] for row in auth_candidates)
+    assert all(row["chassis_alignment"] >= 0 for row in auth_candidates)
 
     approval = await approve_blueprint(client, blueprint_id)
     assert approval["status"] == "granted"

@@ -86,6 +86,8 @@ async def test_material_edit_creates_a_new_version_and_needs_new_approval(client
             "responsibilities": ["Subscriptions"],
             "provides": ["BillingService"],
             "requires": [],
+            "composition_strategy": "extract",
+            "package_dependencies": [],
         },
     ]
     edited = await client.patch(

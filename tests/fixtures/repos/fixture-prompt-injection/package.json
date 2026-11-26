@@ -1,0 +1,10 @@
+{
+  "name": "fixture-prompt-injection",
+  "version": "0.5.0",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {}
+}

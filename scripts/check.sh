@@ -10,6 +10,9 @@ uv run ruff check apps packages tests
 echo "== mypy =="
 uv run mypy apps/api/src packages/blueprint-schema/src packages/provenance/src packages/observability/src
 
+echo "== test strength audit =="
+uv run python scripts/audit_test_strength.py
+
 echo "== pytest =="
 uv run pytest -q
 

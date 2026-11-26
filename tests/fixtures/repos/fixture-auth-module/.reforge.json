@@ -1,0 +1,12 @@
+{
+  "id": "repo-fixture-auth-module",
+  "owner": "fixtures",
+  "name": "fixture-auth-module",
+  "description": "Clean TypeScript authentication service with userId model, tsconfig path aliases and barrel exports",
+  "license": "MIT",
+  "language": "TypeScript",
+  "topics": ["authentication", "session", "identity"],
+  "stars": 120,
+  "hidden": true,
+  "url": "https://example.invalid/fixtures/fixture-auth-module"
+}

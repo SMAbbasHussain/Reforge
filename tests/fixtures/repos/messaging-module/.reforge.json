@@ -3,7 +3,7 @@
   "owner": "fixtures",
   "name": "messaging-module",
   "description": "Private chat and group messaging service with conversation history for TypeScript",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "language": "TypeScript",
   "topics": ["messaging", "chat", "conversation", "group chat"],
   "stars": 180,
