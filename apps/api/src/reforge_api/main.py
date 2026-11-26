@@ -21,6 +21,7 @@ from reforge_observability import (
 
 from reforge_api.api import api_router
 from reforge_api.api import health as health_module
+from reforge_api.events.sse import mark_sse_shutdown, reset_sse_shutdown
 from reforge_api.settings import get_settings
 from reforge_api.shared.errors import ReforgeError
 
@@ -43,13 +44,43 @@ def error_envelope(
     )
 
 
+async def _recover_interrupted_builds() -> None:
+    """Self-recovery on startup: mark builds orphaned by a process restart as paused."""
+    try:
+        from sqlalchemy import select
+
+        from reforge_api.db import session_scope
+        from reforge_api.domain.enums import BuildStatus
+        from reforge_api.domain.models import Build
+
+        async with session_scope() as session:
+            orphans = (
+                await session.execute(
+                    select(Build).where(Build.status == BuildStatus.RUNNING.value)
+                )
+            ).scalars().all()
+            for orphan in orphans:
+                orphan.status = BuildStatus.PAUSED.value
+                orphan.failure_summary = (
+                    "interrupted by server restart — click Resume or Retry to continue from this stage"
+                )
+            if orphans:
+                await session.commit()
+                log.info("recovered_interrupted_builds", count=len(orphans))
+    except Exception as exc:
+        log.warning("interrupted_build_recovery_skipped", error=str(exc))
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    reset_sse_shutdown()
     settings = get_settings()
     configure_logging(json_output=settings.log_json, level=settings.log_level)
     settings.ensure_directories()
+    await _recover_interrupted_builds()
     log.info("reforge_started", env=settings.env, sandbox=settings.sandbox_mode)
     yield
+    mark_sse_shutdown()
     log.info("reforge_stopped")
 
 

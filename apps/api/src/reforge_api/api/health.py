@@ -11,7 +11,9 @@ from reforge_api.settings import settings_dict
 router = APIRouter(tags=["health"])
 
 
+@router.get("/health")
 @router.get("/health/live")
+@router.get("/api/health")
 @router.get("/api/health/live")
 async def liveness() -> dict[str, str]:
     return {"status": "ok"}

@@ -23,15 +23,22 @@ from reforge_blueprint_schema import Blueprint, topological_order, validate_blue
 from reforge_observability import bind_context, get_logger, metrics
 from reforge_provenance import (
     FileProvenance,
+    GeneratedFile,
     TransformationRecord,
     ValidationSummary,
     build_manifest,
+    composition_metrics,
     render_third_party_notices,
 )
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from reforge_api.agents.base import finish_task, start_task
+from reforge_api.agents.contracts import IntegratorInput, ReviewerInput
 from reforge_api.agents.discovery import DiscoveryAgent, DiscoveryBudget, selection_output
+from reforge_api.agents.integrator import IntegratorAgent
+from reforge_api.agents.reviewer import ReviewerAgent
+from reforge_api.compatibility.app_generator import write_runnable_app
 from reforge_api.compatibility.contracts import write_contracts
 from reforge_api.compatibility.dependencies import (
     detect_conflicts,
@@ -49,10 +56,11 @@ from reforge_api.domain.approvals import (
     request_approval,
     require_approved_blueprint,
 )
-from reforge_api.domain.artifacts import put_artifact
+from reforge_api.domain.artifacts import put_artifact, read_artifact
 from reforge_api.domain.blueprints import get_version, load_document
 from reforge_api.domain.enums import (
     STAGE_ORDER,
+    AgentType,
     ApprovedStage,
     BuildStage,
     BuildStatus,
@@ -62,6 +70,7 @@ from reforge_api.domain.enums import (
 )
 from reforge_api.domain.models import (
     Approval,
+    Artifact,
     BlueprintVersion,
     Build,
     CandidateEvaluation,
@@ -85,12 +94,15 @@ from reforge_api.execution.test_runner import (
 )
 from reforge_api.execution.workspaces import create_workspace, resolve_workspace, workspace_checkpoint
 from reforge_api.extraction.closure import ExtractionPlan, plan_extraction
+from reforge_api.extraction.composition import CompositionResult, compose_module
 from reforge_api.extraction.copy import ExtractionResult, LicensePolicyViolation, extract_module
+from reforge_api.extraction.typescript import analyze_typescript_texts
 from reforge_api.intelligence.analysis import analyze_snapshot, latest_analysis
 from reforge_api.intelligence.snapshots import acquire_snapshot, read_snapshot_files
 from reforge_api.providers import get_llm_provider, get_repository_provider
 from reforge_api.providers.github import RepositoryProvider
 from reforge_api.providers.llm.base import LLMProvider
+from reforge_api.security.injection import scan_untrusted_files
 from reforge_api.security.policies import build_mode
 from reforge_api.settings import Settings, get_settings
 from reforge_api.shared.errors import Conflict, NotFound, ReforgeError
@@ -144,6 +156,9 @@ class BuildContext:
     plans: dict[str, ExtractionPlan] = field(default_factory=dict)
     texts: dict[str, dict[str, str]] = field(default_factory=dict)
     extractions: dict[str, ExtractionResult] = field(default_factory=dict)
+    generated: dict[str, CompositionResult] = field(default_factory=dict)
+    ts_closures: dict[str, Any] = field(default_factory=dict)
+    injection_findings: list[dict[str, str]] = field(default_factory=list)
     deferred: list[str] = field(default_factory=list)
     artifacts: dict[str, str] = field(default_factory=dict)
     dependencies: dict[str, str] = field(default_factory=dict)
@@ -298,14 +313,16 @@ async def start_build(
     return build
 
 
-def schedule_build(build_id: str) -> asyncio.Task[None]:
+def schedule_build(
+    build_id: str, *, resume_from_stage: BuildStage | str | None = None
+) -> asyncio.Task[None]:
     """Run a build in the background with its own session."""
 
     async def _runner() -> None:
         failure: Exception | None = None
         async with session_scope() as session:
             try:
-                await run_build(session, build_id)
+                await run_build(session, build_id, resume_from_stage=resume_from_stage)
             except Exception as exc:  # pragma: no cover - defensive
                 failure = exc
                 log.exception("build_runner_crashed", build_id=build_id, error=str(exc))
@@ -329,7 +346,8 @@ async def _fail_crashed_build(build_id: str, exc: Exception) -> None:  # pragma:
                 return
             build.status = BuildStatus.FAILED.value
             build.completed_at = utcnow()
-            build.failure_summary = f"build runner crashed: {exc}"[:2000]
+            error_detail = str(exc) or type(exc).__name__
+            build.failure_summary = f"build runner crashed: {error_detail}"[:2000]
             project = await session.get(Project, build.project_id)
             if project is not None and project.status in {
                 ProjectStatus.BUILDING.value,
@@ -354,6 +372,98 @@ async def _fail_crashed_build(build_id: str, exc: Exception) -> None:  # pragma:
         log.exception("build_crash_cleanup_failed", build_id=build_id)
 
 
+def _first_incomplete_stage(build: Build) -> BuildStage:
+    stages = build.stages or {}
+    for stage in STAGE_ORDER:
+        entry = stages.get(stage.value) or {}
+        if entry.get("status") != BuildStatus.COMPLETED.value:
+            return stage
+    return STAGE_ORDER[0]
+
+
+async def _rehydrate_context(ctx: BuildContext) -> None:
+    """Restore in-memory BuildContext from durable DB rows and artifacts when resuming."""
+    for module in ctx.blueprint.modules:
+        evaluation = (
+            await ctx.db.execute(
+                select(CandidateEvaluation)
+                .where(
+                    CandidateEvaluation.blueprint_version_id == ctx.version.id,
+                    CandidateEvaluation.module_id == module.id,
+                )
+                .order_by(CandidateEvaluation.rank)
+            )
+        ).scalars().first()
+        if evaluation is None:
+            continue
+        repository = await ctx.db.get(Repository, evaluation.repository_id)
+        if repository is None:
+            continue
+        snapshot = (
+            await ctx.db.get(RepositorySnapshot, evaluation.snapshot_id)
+            if evaluation.snapshot_id
+            else None
+        )
+        analysis = await latest_analysis(ctx.db, snapshot.id) if snapshot is not None else None
+        ctx.selections[module.id] = ModuleSelection(
+            module_id=module.id,
+            repository=repository,
+            evaluation=evaluation,
+            snapshot=snapshot,
+            analysis=analysis,
+        )
+
+    artifacts = (
+        await ctx.db.execute(
+            select(Artifact)
+            .where(Artifact.build_id == ctx.build.id)
+            .order_by(Artifact.created_at.asc())
+        )
+    ).scalars().all()
+    for artifact in artifacts:
+        ctx.artifacts[artifact.kind] = artifact.id
+        if artifact.kind.startswith("extraction-"):
+            module_id = artifact.kind.removeprefix("extraction-")
+            try:
+                payload = json.loads((await read_artifact(artifact)).decode("utf-8"))
+                ctx.extractions[module_id] = ExtractionResult(
+                    module_id=module_id,
+                    destination_root=str(ctx.root),
+                    files=list(payload.get("files") or []),
+                    skipped=list(payload.get("skipped") or []),
+                    file_provenance=[
+                        FileProvenance.model_validate(item)
+                        for item in (payload.get("provenance") or payload.get("file_provenance") or [])
+                    ],
+                    transformations=[
+                        TransformationRecord.model_validate(item)
+                        for item in payload.get("transformations") or []
+                    ],
+                )
+            except Exception as exc:
+                log.warning("rehydrate_extraction_failed", kind=artifact.kind, error=str(exc))
+        elif artifact.kind.startswith("composition-"):
+            module_id = artifact.kind.removeprefix("composition-")
+            try:
+                payload = json.loads((await read_artifact(artifact)).decode("utf-8"))
+                ctx.generated[module_id] = CompositionResult(
+                    module_id=module_id,
+                    strategy=str(payload.get("strategy") or "generate"),
+                    files=list(payload.get("files") or []),
+                    generated_files=[
+                        GeneratedFile.model_validate(item)
+                        for item in payload.get("generated_files") or []
+                    ],
+                    transformations=[
+                        TransformationRecord.model_validate(item)
+                        for item in payload.get("transformations") or []
+                    ],
+                    notes=list(payload.get("notes") or []),
+                )
+            except Exception as exc:
+                log.warning("rehydrate_composition_failed", kind=artifact.kind, error=str(exc))
+
+
 async def run_build(
     db: AsyncSession,
     build_id: str,
@@ -361,6 +471,7 @@ async def run_build(
     sandbox: SandboxManager | None = None,
     llm: LLMProvider | None = None,
     provider: RepositoryProvider | None = None,
+    resume_from_stage: BuildStage | str | None = None,
 ) -> Build:
     build = await db.get(Build, build_id)
     if build is None:
@@ -371,9 +482,10 @@ async def run_build(
     if build.status in {
         BuildStatus.COMPLETED.value,
         BuildStatus.CANCELLED.value,
-        BuildStatus.FAILED.value,
     }:
         raise Conflict(f"build is already {build.status}")
+    if build.status == BuildStatus.FAILED.value and resume_from_stage is None:
+        raise Conflict(f"build is already {build.status}; use retry to resume from a stage")
     version = await get_version(db, build.blueprint_version_id)
     blueprint = load_document(version)
 
@@ -402,29 +514,61 @@ async def run_build(
     )
     bind_context(project_id=project.id, build_id=build.id)
 
+    start_stage: BuildStage | None = None
+    if resume_from_stage is not None:
+        start_stage = (
+            resume_from_stage
+            if isinstance(resume_from_stage, BuildStage)
+            else BuildStage(resume_from_stage)
+        )
+    elif build.status == BuildStatus.PAUSED.value:
+        start_stage = _first_incomplete_stage(build)
+
     if build.status == BuildStatus.PENDING.value:
         assert_build_transition(build.status, BuildStatus.RUNNING)
         build.status = BuildStatus.RUNNING.value
         build.started_at = build.started_at or utcnow()
-    elif build.status == BuildStatus.PAUSED.value:
+    elif build.status in {BuildStatus.PAUSED.value, BuildStatus.FAILED.value}:
         assert_build_transition(build.status, BuildStatus.RUNNING)
         build.status = BuildStatus.RUNNING.value
+        build.completed_at = None
+        build.failure_summary = None
+        build.pause_requested = False
+        build.cancel_requested = False
+        build.repair_attempts = 0
+        if project.status in {ProjectStatus.FAILED.value, ProjectStatus.APPROVED.value}:
+            await transition_project(db, project, ProjectStatus.BUILDING, reason="build resumed/retried")
+        if start_stage is not None:
+            start_idx = STAGE_ORDER.index(start_stage)
+            stages_copy = dict(build.stages or {})
+            for later in STAGE_ORDER[start_idx:]:
+                stages_copy.pop(later.value, None)
+            build.stages = stages_copy
+            build.current_stage = start_stage.value
         await publish(
             db,
             project_id=project.id,
             event_type=EventType.BUILD_RESUMED,
-            payload={"build_id": build.id, "stage": build.current_stage},
+            payload={
+                "build_id": build.id,
+                "stage": start_stage.value if start_stage else build.current_stage,
+            },
             build_id=build.id,
         )
     await db.flush()
     await db.commit()
 
     handlers = _stage_handlers()
+    stages_to_run = STAGE_ORDER
+    if start_stage is not None:
+        start_idx = STAGE_ORDER.index(start_stage)
+        if start_idx > 0:
+            await _rehydrate_context(ctx)
+        stages_to_run = STAGE_ORDER[start_idx:]
+
     try:
         with build_mode():
-            # Stages are idempotent, so a resumed run replays them safely instead of
-            # continuing with a partially reconstructed in-memory context.
-            for stage in STAGE_ORDER:
+            for stage in stages_to_run:
                 await _execute_stage(ctx, stage, handlers[stage])
         await _finalize(ctx)
     except BuildCancelled:
@@ -492,6 +636,7 @@ async def _finalize(ctx: BuildContext) -> None:
             "stages": len(build.stages or {}),
             "deferred_modules": ctx.deferred,
             "manifest_id": build.build_manifest_id,
+            "metrics": build.metrics or {},
         },
         build_id=build.id,
     )
@@ -530,7 +675,16 @@ async def _stage_blueprint_validation(ctx: BuildContext) -> None:
         ctx.db,
         project_id=ctx.project.id,
         kind="blueprint-validation",
-        data={"order": order, "modules": blueprint.module_ids(), "schema_version": blueprint.schema_version},
+        data={
+            "order": order,
+            "modules": blueprint.module_ids(),
+            "schema_version": blueprint.schema_version,
+            "target_license": blueprint.target_license,
+            "target_chassis": blueprint.target_chassis.model_dump(mode="json"),
+            "composition_strategies": {
+                module.id: str(module.composition_strategy) for module in blueprint.modules
+            },
+        },
         build_id=ctx.build.id,
     )
     ctx.artifacts["blueprint-validation"] = artifact.id
@@ -555,6 +709,9 @@ async def _stage_candidate_discovery(ctx: BuildContext) -> None:
             max_queries_per_module=ctx.settings.discovery_max_queries_per_module,
             max_candidates_per_module=ctx.settings.discovery_max_candidates_per_module,
             max_candidates_retained=ctx.settings.discovery_max_candidates_retained,
+            max_api_inspections_per_module=ctx.settings.discovery_max_api_inspections_per_module,
+            max_targeted_inspections_per_module=ctx.settings.discovery_max_targeted_inspections_per_module,
+            max_clones_per_module=ctx.settings.discovery_max_clones_per_module,
             language=str(ctx.blueprint.architecture.stack.get("language") or ""),
         )
         await agent.discover_module(
@@ -586,6 +743,12 @@ async def _stage_repository_acquisition(ctx: BuildContext) -> None:
             )
         ).scalars().first()
         if evaluation is None:
+            ctx.deferred.append(module.id)
+            continue
+        funnel_evidence = evaluation.evidence or {}
+        if "clone_approved" in funnel_evidence and not funnel_evidence.get("clone_approved"):
+            # Tier 4 is the only gate that permits a clone; candidates that did
+            # not reach it stay metadata-only and the module is deferred.
             ctx.deferred.append(module.id)
             continue
         repository = await ctx.db.get(Repository, evaluation.repository_id)
@@ -660,8 +823,10 @@ async def _stage_candidate_selection(ctx: BuildContext) -> None:
 
 async def _stage_extraction_planning(ctx: BuildContext) -> None:
     plans: dict[str, Any] = {}
+    modules = {module.id: module for module in ctx.blueprint.modules}
     for module_id, selection in ctx.selections.items():
-        if selection.snapshot is None or selection.analysis is None:
+        module = modules.get(module_id)
+        if module is None or selection.snapshot is None or selection.analysis is None:
             ctx.deferred.append(module_id)
             continue
         files = await read_snapshot_files(selection.snapshot)
@@ -671,24 +836,73 @@ async def _stage_extraction_planning(ctx: BuildContext) -> None:
             if len(data) < 400_000
         }
         ctx.texts[module_id] = texts
+        entry_points = list(selection.analysis.entry_points or [])
+        semantic = None
+        if entry_points and str(module.composition_strategy) == "extract":
+            semantic = await asyncio.to_thread(
+                analyze_typescript_texts, texts, entry_points
+            )
+        if semantic is not None:
+            ctx.ts_closures[module_id] = {
+                "engine": semantic.engine,
+                "version": semantic.version,
+                "files": semantic.files,
+                "external_packages": semantic.external_packages,
+                "declarations": semantic.declarations,
+                "unresolved": semantic.unresolved,
+                "error": semantic.error,
+            }
         license_spdx = selection.analysis.license_findings.get("spdx")
         plan = plan_extraction(
             module_id=module_id,
             texts=texts,
-            entry_points=list(selection.analysis.entry_points or []),
+            entry_points=entry_points,
             license_spdx=str(license_spdx) if license_spdx else None,
             max_files=ctx.settings.discovery_max_files_per_candidate,
+            target_license=ctx.blueprint.target_license,
+            composition_strategy=str(module.composition_strategy),
+            semantic=semantic,
+            chassis=ctx.blueprint.target_chassis,
         )
+        if semantic is not None and semantic.error:
+            plan.notes.append(f"compiler analysis unavailable: {semantic.error[:200]}")
+        for finding in scan_untrusted_files(
+            {
+                path: text
+                for path, text in texts.items()
+                if path.lower().endswith((".md", ".txt", ".ts", ".tsx", ".js", ".jsx"))
+            }
+        ):
+            ctx.injection_findings.append(finding.as_dict())
         ctx.plans[module_id] = plan
         plans[module_id] = plan.as_dict()
     artifact = await put_artifact(
         ctx.db,
         project_id=ctx.project.id,
         kind="extraction-plan",
-        data=plans,
+        data={
+            "modules": plans,
+            "target_license": ctx.blueprint.target_license,
+            "target_chassis": ctx.blueprint.target_chassis.model_dump(mode="json"),
+            "compiler": {
+                module_id: closure
+                for module_id, closure in ctx.ts_closures.items()
+            },
+            "injection_findings": ctx.injection_findings,
+        },
         build_id=ctx.build.id,
     )
     ctx.artifacts["extraction-plan"] = artifact.id
+    await publish(
+        ctx.db,
+        project_id=ctx.project.id,
+        event_type=EventType.EXTRACTION_PLANNED,
+        payload={
+            "modules": sorted(ctx.plans),
+            "compiler": {k: v.get("engine") for k, v in ctx.ts_closures.items()},
+        },
+        build_id=ctx.build.id,
+    )
 
 
 async def _ensure_approval(ctx: BuildContext, *, approval_type: ApprovedStage, payload: dict[str, Any]) -> str:
@@ -715,35 +929,99 @@ async def _ensure_approval(ctx: BuildContext, *, approval_type: ApprovedStage, p
 
 
 async def _stage_source_extraction(ctx: BuildContext) -> None:
+    if not ctx.plans and ctx.selections:
+        await _stage_extraction_planning(ctx)
     license_granted = await has_granted_approval(
         ctx.db, ctx.project.id, ApprovedStage.LICENSE_EXCEPTION
     )
+    architecture_granted = await has_granted_approval(
+        ctx.db, ctx.project.id, ApprovedStage.REPLACE_IMPLEMENTATION
+    )
+    modules = {module.id: module for module in ctx.blueprint.modules}
     blocked: list[dict[str, Any]] = []
     for module_id, plan in ctx.plans.items():
         selection = ctx.selections.get(module_id)
-        if selection is None:
+        module = modules.get(module_id)
+        if selection is None or module is None:
             continue
-        try:
-            result = extract_module(
-                plan=plan,
-                texts=ctx.texts.get(module_id, {}),
-                destination_root=ctx.root,
-                repository=selection.repository.canonical_url,
-                commit_sha=selection.snapshot.commit_sha if selection.snapshot else "",
-                license_spdx=plan.license_spdx,
-                force=license_granted,
+        strategy = str(module.composition_strategy)
+        license_requires = bool(plan.requires_approval) and not bool(
+            (plan.license_policy or {}).get("allowed", True)
+        )
+        chassis_requires = bool(plan.chassis_conflicts)
+        missing_license = license_requires and not license_granted
+        missing_architecture = chassis_requires and not architecture_granted
+        if plan.requires_approval and (missing_license or missing_architecture):
+            approval_type = (
+                ApprovedStage.LICENSE_EXCEPTION
+                if missing_license
+                else ApprovedStage.REPLACE_IMPLEMENTATION
             )
-        except LicensePolicyViolation as exc:
             approval_id = await _ensure_approval(
                 ctx,
-                approval_type=ApprovedStage.LICENSE_EXCEPTION,
-                payload={**exc.details, "module_id": module_id},
+                approval_type=approval_type,
+                payload={
+                    "module_id": module_id,
+                    "license": plan.license_spdx,
+                    "license_policy": plan.license_policy,
+                    "chassis_conflicts": plan.chassis_conflicts,
+                    "reason": "license or chassis policy requires an explicit decision",
+                },
             )
             blocked.append({"module_id": module_id, "approval_id": approval_id})
             continue
-        ctx.extractions[module_id] = result
-        if not result.files:
-            ctx.deferred.append(module_id)
+
+        if strategy == "extract":
+            try:
+                result = extract_module(
+                    plan=plan,
+                    texts=ctx.texts.get(module_id, {}),
+                    destination_root=ctx.root,
+                    repository=selection.repository.canonical_url,
+                    commit_sha=selection.snapshot.commit_sha if selection.snapshot else "",
+                    license_spdx=plan.license_spdx,
+                    force=license_granted or architecture_granted,
+                )
+            except LicensePolicyViolation as exc:
+                approval_id = await _ensure_approval(
+                    ctx,
+                    approval_type=ApprovedStage.LICENSE_EXCEPTION,
+                    payload={**exc.details, "module_id": module_id},
+                )
+                blocked.append({"module_id": module_id, "approval_id": approval_id})
+                continue
+            ctx.extractions[module_id] = result
+            if not result.files:
+                ctx.deferred.append(module_id)
+            source_paths = [record.original_path for record in result.file_provenance]
+            destination_paths = [record.destination_path for record in result.file_provenance]
+            transformations = [
+                record.model_dump(mode="json") for record in result.transformations
+            ]
+            artifact_data = result.as_dict()
+            artifact_kind = f"extraction-{module_id}"
+            artifact_key = f"extraction-{module_id}"
+        else:
+            try:
+                composed = compose_module(
+                    module=module,
+                    destination_root=ctx.root,
+                    upstream_reference=selection.repository.canonical_url,
+                )
+            except ReforgeError as exc:
+                plan.notes.append(f"composition failed: {exc.message}")
+                ctx.deferred.append(module_id)
+                continue
+            ctx.generated[module_id] = composed
+            source_paths = []
+            destination_paths = composed.files
+            transformations = [
+                record.model_dump(mode="json") for record in composed.transformations
+            ]
+            artifact_data = composed.as_dict()
+            artifact_kind = f"composition-{module_id}"
+            artifact_key = f"composition-{module_id}"
+
         component = (
             await ctx.db.execute(
                 select(IntegrationComponent).where(
@@ -760,27 +1038,26 @@ async def _stage_source_extraction(ctx: BuildContext) -> None:
             )
             ctx.db.add(component)
         component.snapshot_id = selection.snapshot.id if selection.snapshot else None
-        component.source_paths = [record.original_path for record in result.file_provenance]
-        component.destination_paths = [record.destination_path for record in result.file_provenance]
-        component.transformation_records = [
-            record.model_dump(mode="json") for record in result.transformations
-        ]
+        component.source_paths = source_paths
+        component.destination_paths = destination_paths
+        component.transformation_records = transformations
         component.integration_status = IntegrationStatus.EXTRACTED.value
         artifact = await put_artifact(
             ctx.db,
             project_id=ctx.project.id,
-            kind=f"extraction-{module_id}",
-            data=result.as_dict(),
+            kind=artifact_kind,
+            data=artifact_data,
             build_id=ctx.build.id,
         )
-        ctx.artifacts[f"extraction-{module_id}"] = artifact.id
+        ctx.artifacts[artifact_key] = artifact.id
         await publish(
             ctx.db,
             project_id=ctx.project.id,
             event_type=EventType.SOURCE_EXTRACTED,
             payload={
                 "module_id": module_id,
-                "files": len(result.files),
+                "strategy": strategy,
+                "files": len(destination_paths),
                 "artifact_id": artifact.id,
             },
             build_id=ctx.build.id,
@@ -789,7 +1066,8 @@ async def _stage_source_extraction(ctx: BuildContext) -> None:
     if blocked:
         raise ApprovalBlocked(
             blocked[0]["approval_id"],
-            f"license approval required for modules: {', '.join(item['module_id'] for item in blocked)}",
+            "license approval required (or an architecture exception) for modules: "
+            f"{', '.join(item['module_id'] for item in blocked)}",
         )
 
 
@@ -860,13 +1138,28 @@ async def _stage_dependency_resolution(ctx: BuildContext) -> None:
     edges = edges_from_analyses(analyses)
     conflicts = detect_conflicts(edges)
     ctx.dependencies = merged_dependencies(edges, conflicts)
-    modules = sorted(ctx.extractions) + sorted(set(ctx.deferred))
+    # Package-strategy modules declare their runtime dependencies explicitly;
+    # they are installed by phase 1 and never pulled through extraction.
+    for module in ctx.blueprint.modules:
+        if str(module.composition_strategy) == "package":
+            for dependency in module.package_dependencies:
+                ctx.dependencies.setdefault(str(dependency), "latest")
+    modules = sorted(ctx.extractions) + sorted(ctx.generated) + sorted(set(ctx.deferred))
     written = write_app_scaffold(
         ctx.root,
         ctx.blueprint,
         modules=modules,
         dependencies=ctx.dependencies,
         conflicts=ctx.conflicts,
+    )
+    written.extend(
+        await write_runnable_app(
+            ctx.root,
+            project_name=ctx.project.name or ctx.blueprint.project.name,
+            description=ctx.project.description or ctx.blueprint.project.description,
+            blueprint_doc=ctx.blueprint.model_dump(mode="json"),
+            llm=ctx.llm,
+        )
     )
     artifact = await put_artifact(
         ctx.db,
@@ -880,7 +1173,11 @@ async def _stage_dependency_resolution(ctx: BuildContext) -> None:
 
 async def _stage_module_integration(ctx: BuildContext) -> None:
     order = integration_order(ctx.blueprint)
-    integrated = [module_id for module_id in order if module_id in ctx.extractions]
+    integrated = [
+        module_id
+        for module_id in order
+        if module_id in ctx.extractions or module_id in ctx.generated
+    ]
     modules_dir = ctx.root / "src" / "modules"
     modules_dir.mkdir(parents=True, exist_ok=True)
     (modules_dir / "index.ts").write_text(
@@ -918,29 +1215,46 @@ async def _validate_or_repair(ctx: BuildContext, categories: tuple[str, ...]) ->
     report = await run_validation(ctx.sandbox, ctx.root, categories=categories)
     if report.passed:
         return report
-    if ctx.build.repair_attempts < ctx.settings.build_max_repair_attempts:
+    integrator = IntegratorAgent(ctx.llm)
+    canonical_models = [entity.name for entity in ctx.blueprint.canonical_schema.entities]
+    while not report.passed and ctx.build.repair_attempts < ctx.settings.build_max_repair_attempts:
         ctx.build.repair_attempts += 1
-        failure_text = "\n".join(check.output[:2000] for check in report.failures)
-        try:
-            payload = await ctx.llm.complete_json(
-                task="repair",
-                system="Propose the smallest safe patch that fixes the failing validation checks.",
-                user=failure_text,
-                schema_hint={"patch": "string", "explanation": "string"},
+        failure_text = "\n".join(check.output for check in report.failures)
+        task = await start_task(
+            ctx.db,
+            project_id=ctx.project.id,
+            build_id=ctx.build.id,
+            agent_type=AgentType.INTEGRATOR,
+            task_type="repair",
+        )
+        task.attempt = ctx.build.repair_attempts
+        outcome = await integrator.repair(
+            IntegratorInput(
+                project_id=ctx.project.id,
+                module_id="workspace",
+                objective=f"Repair failing validation checks ({', '.join(categories)})",
+                composition_strategy="integrate",
+                workspace_path=str(ctx.root),
+                error_report=failure_text,
+                canonical_models=canonical_models,
+                attempt=ctx.build.repair_attempts,
             )
-            patch = str(payload.get("patch") or "")
-        except Exception as exc:
-            log.warning("repair_proposal_failed", error=str(exc))
-            patch = ""
-        await put_artifact(
+        )
+        repair_artifact = await put_artifact(
             ctx.db,
             project_id=ctx.project.id,
             kind="repair-attempt",
-            data={"attempt": ctx.build.repair_attempts, "failures": report.as_dict(), "patch": patch},
+            data={
+                "attempt": ctx.build.repair_attempts,
+                "failures": report.as_dict(),
+                "patch": outcome.patch,
+                "changed_paths": outcome.changed_paths,
+                "explanation": outcome.explanation,
+            },
             build_id=ctx.build.id,
+            created_by_task_id=task.id,
         )
-        if patch:
-            (ctx.root / "provenance" / "repair.patch").write_text(patch, encoding="utf-8")
+        await finish_task(ctx.db, task, result_artifact_id=repair_artifact.id)
         report = await run_validation(ctx.sandbox, ctx.root, categories=categories)
     if not report.passed:
         await put_artifact(
@@ -950,8 +1264,14 @@ async def _validate_or_repair(ctx: BuildContext, categories: tuple[str, ...]) ->
             data=report.as_dict(),
             build_id=ctx.build.id,
         )
+        first_failure = report.failures[0] if report.failures else None
+        reason = (
+            f"validation failed ({first_failure.name}): {first_failure.output.splitlines()[0][:240]}"
+            if first_failure and first_failure.output
+            else "validation failed"
+        )
         raise BuildValidationError(
-            "validation failed",
+            reason,
             details={"failures": [check.name for check in report.failures]},
         )
     return report
@@ -1001,7 +1321,27 @@ async def _stage_security_validation(ctx: BuildContext) -> None:
     )
     notices = (ctx.root / "THIRD_PARTY_NOTICES.md").exists()
     licenses = [record.license_spdx for record in files]
-    denied = [license for license in licenses if license in {"GPL-3.0-only", "AGPL-3.0-only", "SSPL-1.0"}]
+    license_granted = await has_granted_approval(
+        ctx.db, ctx.project.id, ApprovedStage.LICENSE_EXCEPTION
+    )
+    denied: list[str] = []
+    if not license_granted:
+        for plan in ctx.plans.values():
+            policy = plan.license_policy or {}
+            if policy.get("allowed", True):
+                continue
+            denied.extend(
+                str(conflict.get("license") or "NOASSERTION")
+                for conflict in policy.get("conflicts") or []
+            )
+    architecture_granted = await has_granted_approval(
+        ctx.db, ctx.project.id, ApprovedStage.REPLACE_IMPLEMENTATION
+    )
+    chassis_conflicts = [
+        conflict
+        for plan in ctx.plans.values()
+        for conflict in plan.chassis_conflicts
+    ]
     extra = [
         CheckResult(
             name="license-attribution",
@@ -1014,6 +1354,30 @@ async def _stage_security_validation(ctx: BuildContext) -> None:
             category="security",
             passed=not denied,
             output=", ".join(sorted({entry for entry in denied if entry})),
+        ),
+        CheckResult(
+            name="chassis-boundary",
+            category="security",
+            passed=not chassis_conflicts or architecture_granted,
+            output=", ".join(
+                sorted(
+                    {
+                        str(conflict.get("package") or "unknown")
+                        for conflict in chassis_conflicts
+                    }
+                )
+            ),
+        ),
+        CheckResult(
+            name="untrusted-content-scan",
+            category="security",
+            passed=True,
+            output=(
+                f"{len(ctx.injection_findings)} prompt-injection signal(s) recorded as data; "
+                "repository text never changes policy"
+                if ctx.injection_findings
+                else ""
+            ),
         ),
     ]
     report = ValidationReport(checks=[*base.checks, *extra])
@@ -1042,6 +1406,24 @@ async def _stage_end_to_end_validation(ctx: BuildContext) -> None:
         raise BuildValidationError("the assembled application did not start", details={"output": result.output})
 
 
+def _count_lines(text: str) -> int:
+    return len(text.splitlines())
+
+
+def _source_line_total(root: Path) -> int:
+    total = 0
+    for path in root.rglob("*"):
+        if not path.is_file() or set(path.parts) & {".git", "node_modules", "dist"}:
+            continue
+        if path.suffix not in {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"}:
+            continue
+        try:
+            total += _count_lines(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError):
+            continue
+    return total
+
+
 def _zip_project(root: Path) -> bytes:
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
@@ -1058,11 +1440,37 @@ def _zip_project(root: Path) -> bytes:
 async def _stage_artifact_packaging(ctx: BuildContext) -> None:
     files: list[FileProvenance] = []
     transformations: list[TransformationRecord] = []
+    generated = [record for result in ctx.generated.values() for record in result.generated_files]
     for result in ctx.extractions.values():
         files.extend(result.file_provenance)
         transformations.extend(result.transformations)
+    for composed_result in ctx.generated.values():
+        transformations.extend(composed_result.transformations)
+
+    extracted_lines = sum(
+        _count_lines(ctx.texts.get(module_id, {}).get(record.original_path, ""))
+        for module_id, result in ctx.extractions.items()
+        for record in result.file_provenance
+    )
+    generated_lines = sum(
+        _count_lines((ctx.root / record.path).read_text(encoding="utf-8"))
+        for record in generated
+        if (ctx.root / record.path).exists()
+    )
+    total_lines = _source_line_total(ctx.root)
+    strategy_counts: dict[str, int] = {}
+    for module in ctx.blueprint.modules:
+        strategy = str(module.composition_strategy)
+        strategy_counts[strategy] = strategy_counts.get(strategy, 0) + 1
 
     validation = ctx.validation or ValidationReport()
+    metrics = composition_metrics(
+        extracted_lines=extracted_lines,
+        generated_glue_lines=generated_lines,
+        total_lines=total_lines,
+        build_passed=validation.passed,
+        composition_strategies=strategy_counts,
+    )
     manifest = build_manifest(
         project_id=ctx.project.id,
         build_id=ctx.build.id,
@@ -1070,9 +1478,16 @@ async def _stage_artifact_packaging(ctx: BuildContext) -> None:
         target={
             "language": str(ctx.blueprint.architecture.stack.get("language") or "typescript"),
             "runtime": str(ctx.blueprint.architecture.stack.get("runtime") or "node"),
+            "license": ctx.blueprint.target_license,
+            "chassis": ctx.blueprint.target_chassis.name,
         },
         files=files,
         transformations=transformations,
+        generated_files=generated,
+        module_composition={
+            module.id: str(module.composition_strategy) for module in ctx.blueprint.modules
+        },
+        composition=metrics,
         validation=ValidationSummary(
             build_passed=validation.by_category("build") or validation.passed,
             unit_tests_passed=validation.by_category("static"),
@@ -1081,7 +1496,7 @@ async def _stage_artifact_packaging(ctx: BuildContext) -> None:
             details={check.name: "passed" if check.passed else "failed" for check in validation.checks},
         ),
         dependency_lock_hashes={},
-        configuration_hash=ctx.version.document.get("schema_version", "1.0"),
+        configuration_hash=ctx.version.document.get("schema_version", "1.1"),
     )
     (ctx.root / "BUILD_MANIFEST.json").write_text(
         manifest.model_dump_json(indent=2), encoding="utf-8"
@@ -1089,6 +1504,43 @@ async def _stage_artifact_packaging(ctx: BuildContext) -> None:
     (ctx.root / "THIRD_PARTY_NOTICES.md").write_text(
         render_third_party_notices(manifest), encoding="utf-8"
     )
+
+    # Independent read-only review (PRD FR-40, Architecture §14.2)
+    review_task = await start_task(
+        ctx.db,
+        project_id=ctx.project.id,
+        build_id=ctx.build.id,
+        agent_type=AgentType.REVIEWER,
+        task_type="independent_review",
+    )
+    reviewer = ReviewerAgent(ctx.llm)
+    review_output = await reviewer.review(
+        ReviewerInput(
+            project_id=ctx.project.id,
+            objective="Independent read-only review of architecture conformance, attribution, and security",
+            workspace_path=str(ctx.root),
+            build_manifest=manifest.model_dump(mode="json"),
+            target_chassis=ctx.blueprint.target_chassis.model_dump(mode="json"),
+        )
+    )
+    review_artifact = await put_artifact(
+        ctx.db,
+        project_id=ctx.project.id,
+        kind="review-report",
+        data=review_output.model_dump(mode="json"),
+        build_id=ctx.build.id,
+        created_by_task_id=review_task.id,
+    )
+    await finish_task(ctx.db, review_task, result_artifact_id=review_artifact.id)
+    ctx.artifacts["review-report"] = review_artifact.id
+    ctx.build.metrics = {
+        **metrics.model_dump(mode="json"),
+        "review_verdict": review_output.verdict,
+        "review_findings": len(review_output.findings),
+        "attribution_complete": review_output.attribution_complete,
+        "architecture_conformant": review_output.architecture_conformant,
+    }
+
     manifest_artifact = await put_artifact(
         ctx.db,
         project_id=ctx.project.id,

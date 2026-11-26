@@ -199,6 +199,7 @@ def write_app_scaffold(
             # Node 22 does not scan a bare directory argument; the shell expands the glob.
             "test": "node --test tests/*.test.mjs",
             "start": "node dist/index.js",
+            "serve": "node server.mjs",
         },
     }
     (root / "package.json").write_text(json.dumps(package_json, indent=2) + "\n", encoding="utf-8")
@@ -261,4 +262,18 @@ def write_app_scaffold(
         encoding="utf-8",
     )
     written.append("provenance/dependencies.json")
+
+    from reforge_api.execution.preview import render_preview_html
+
+    public_dir = root / "public"
+    public_dir.mkdir(parents=True, exist_ok=True)
+    (public_dir / "index.html").write_text(
+        render_preview_html(
+            project_name=blueprint.project.name,
+            description=blueprint.project.description,
+            blueprint_doc=blueprint.model_dump(mode="json"),
+        ),
+        encoding="utf-8",
+    )
+    written.append("public/index.html")
     return written

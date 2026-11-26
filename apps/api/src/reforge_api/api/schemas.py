@@ -34,6 +34,9 @@ class UserOut(_Out):
 class ProjectCreate(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     description: str = ""
+    target_license: str = Field(default="PROPRIETARY", max_length=64)
+    target_chassis: dict[str, Any] | None = None
+    canonical_schema: dict[str, Any] | None = None
 
 
 class ProjectUpdate(BaseModel):
@@ -45,6 +48,9 @@ class ProjectOut(_Out):
     id: str
     name: str
     description: str
+    target_license: str
+    target_chassis: dict[str, Any]
+    canonical_schema: dict[str, Any]
     status: str
     current_blueprint_version_id: str | None
     created_at: datetime
@@ -116,6 +122,7 @@ class CandidateOut(_Out):
     repository_id: str
     decision: str
     rank: int
+    chassis_alignment: float = 0.0
     scores: dict[str, Any]
     evidence: dict[str, Any]
     decision_reason: str
@@ -159,6 +166,7 @@ class BuildOut(_Out):
     status: str
     current_stage: str | None
     stages: dict[str, Any]
+    metrics: dict[str, Any]
     started_at: datetime | None
     completed_at: datetime | None
     failure_summary: str | None
@@ -204,6 +212,7 @@ class CandidateDetailOut(BaseModel):
     repository_id: str
     decision: str
     rank: int
+    chassis_alignment: float = 0.0
     scores: dict[str, Any]
     evidence: dict[str, Any]
     decision_reason: str
@@ -225,3 +234,18 @@ class DiscoveryResultOut(BaseModel):
     modules: dict[str, Any] = Field(default_factory=dict)
     selection: dict[str, Any] = Field(default_factory=dict)
     budgets: dict[str, Any] = Field(default_factory=dict)
+
+
+class BuildRetryRequest(BaseModel):
+    stage: str | None = None
+    auto_start: bool = True
+
+
+class EmulatorLaunchRequest(BaseModel):
+    platform: str | None = None
+    device_id: str | None = None
+
+
+class PreviewChatRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=2000)
+    history: list[dict[str, str]] = Field(default_factory=list)

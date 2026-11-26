@@ -32,7 +32,13 @@ router = APIRouter(prefix="/api", tags=["projects"])
 @router.post("/projects", response_model=ProjectOut, status_code=201)
 async def create_project(payload: ProjectCreate, db: SessionDep, user: CurrentUser):
     project = await project_service.create_project(
-        db, owner_id=user.id, name=payload.name, description=payload.description
+        db,
+        owner_id=user.id,
+        name=payload.name,
+        description=payload.description,
+        target_license=payload.target_license,
+        target_chassis=payload.target_chassis,
+        canonical_schema=payload.canonical_schema,
     )
     await db.commit()
     return project
@@ -106,6 +112,7 @@ async def list_candidates(project: OwnedProject, db: SessionDep, module_id: str 
             repository_id=evaluation.repository_id,
             decision=evaluation.decision,
             rank=evaluation.rank,
+            chassis_alignment=evaluation.chassis_alignment,
             scores=evaluation.scores,
             evidence=evaluation.evidence,
             decision_reason=evaluation.decision_reason,
