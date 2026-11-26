@@ -26,3 +26,5 @@ workspaces/
 *.sqlite
 *.db
 *.log
+
+SETUP_AND_NEXT_STEPS.md

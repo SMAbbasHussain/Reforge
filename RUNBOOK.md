@@ -1,7 +1,8 @@
 # Reforge runbook
 
 How to run, verify and operate Reforge. The product contract lives in
-`docs/PRD.md` and `docs/Reforge_Architecture.md` (kept out of git).
+`docs/PRD.md`; technical architecture, schemas and ADRs live in
+`docs/Reforge_Architecture.md` (v2.0) and `docs/adr/`.
 
 ## 1. Prerequisites
 
@@ -11,6 +12,26 @@ How to run, verify and operate Reforge. The product contract lives in
 
 No model key and no GitHub token are needed: the `fake` LLM provider and the
 fixture repository provider are deterministic.
+
+## 1.1 Milestone 0 spike (start here)
+
+Prove the composition path before starting the stack or a database:
+
+```bash
+uv run python scripts/run_spike.py              # fake sandbox, offline
+uv run python scripts/run_spike.py --keep       # keep the generated workspace
+uv run python scripts/run_spike.py --sandbox docker   # real container policy
+```
+
+The spike runs the deterministic path against the controlled fixtures:
+SPDX policy → TypeScript compiler closure → extraction with alias rewriting →
+canonical models/ports/adapters → TypeScript build and adapter contract tests →
+structured `data/spike/BUILD_MANIFEST.json`. It exits non-zero unless the
+unlicensed fixture is blocked, the prompt-injection fixture is flagged, both
+licensed fixtures extract, and the generated application builds.
+
+The host needs Node 22+ and a TypeScript install (`npm install` at the repo root);
+the API container carries its own copy for compiler analysis.
 
 ## 2. Run the stack (containers)
 
@@ -83,9 +104,15 @@ running instance.
 
 ```bash
 docker build -f infrastructure/docker/sandbox.Dockerfile -t reforge-sandbox:latest .
+# Phase 1 joins the internal Compose network. Its only route out is the Squid
+# proxy, which allows only registry.npmjs.org; start both when the API runs on
+# the host instead of in Compose.
+docker compose up -d egress-proxy
+docker network inspect reforge-egress --format '{{.Internal}}'   # must print true
 
 DATABASE_URL=postgresql+asyncpg://reforge:reforge@127.0.0.1:5432/reforge \
 REDIS_URL=redis://127.0.0.1:6379/0 SANDBOX_MODE=docker \
+SANDBOX_EGRESS_PROXY=http://egress-proxy:3128 \
 LLM_PROVIDER=fake REPOSITORY_PROVIDER=fixture STORAGE_BACKEND=local \
 uv run uvicorn reforge_api.main:app --host 127.0.0.1 --port 8001
 
@@ -94,13 +121,45 @@ REFORGE_GATE_URL=http://127.0.0.1:8001 uv run python scripts/docker_gate.py
 
 `scripts/docker_gate.py` prints every stage outcome, the manifest validation
 summary, the pinned source commits and the export size; it exits non-zero unless
-the build completes.
+the build completes. The spike records the phase-1 network, `--ignore-scripts`,
+phase-2 network/read-only flags, and live registry/non-registry proxy probes in
+`data/spike/BUILD_MANIFEST.json`.
 
 ## 5. Verification
 
 ```bash
-bash scripts/check.sh      # ruff, mypy, pytest, web ESLint, web typecheck
+bash scripts/check.sh      # ruff, mypy, assertion audit, pytest, web ESLint, web typecheck
+
+# Run the assertion audit directly. It prints machine-readable removed/added
+# pairs and exits non-zero on a weakened or deleted assertion, a deleted test
+# file, an added skip/xfail marker, or a modified .gitignore.
+uv run python scripts/audit_test_strength.py
+
+# Delete and regenerate the spike artifact, assert every evidence field, and
+# attack the egress claim with raw Docker probes.
+uv run python scripts/verify_architecture_upgrades.py --regenerate
 ```
+
+The audit compares the test tree against `HEAD` by default. In CI, set the
+comparison base explicitly so it still sees the branch's changes after the work
+is committed:
+
+```bash
+REFORGE_AUDIT_BASE=origin/main uv run python scripts/audit_test_strength.py
+# or: uv run python scripts/audit_test_strength.py --base origin/main
+```
+
+The verifier proves these four egress outcomes with raw Docker probes:
+
+| Probe | Expected result |
+| --- | --- |
+| Direct TCP dial to the resolved `registry.npmjs.org` IP, bypassing the proxy | `error:ENETUNREACH` |
+| Registry `CONNECT` through Squid | `HTTP/1.1 200 Connection established` |
+| `example.com` `CONNECT` through the same Squid proxy | `HTTP/1.1 403 Forbidden` |
+| Real npm registry ping through the proxy | `registry_ping: PONG` |
+
+It also compares generated TypeScript against a fresh codegen and audits the
+test diff for deletions/skips.
 
 The suite is green without Docker, network or keys: SQLite, `FakeSandbox`,
 `FakeLLMProvider`, `FixtureRepositoryProvider`. It covers auth and ownership,
@@ -140,6 +199,9 @@ All settings are read by `reforge_api/settings.py` without a prefix; see
 | `REPOSITORY_PROVIDER` | `fixture` (offline) or `github` (needs `GITHUB_TOKEN`) |
 | `LLM_PROVIDER` | `fake` or `openai` (any OpenAI-compatible endpoint via `LLM_BASE_URL` + `LLM_API_KEY`) |
 | `SANDBOX_MODE` | `docker` for real isolation, `fake` for the container stack |
+| `SANDBOX_EGRESS_NETWORK` | Phase 1 dependency-fetch network (default `reforge-egress`; internal in Compose) |
+| `SANDBOX_EGRESS_PROXY` | Phase 1 proxy URL (default `http://egress-proxy:3128`); Squid allows only `registry.npmjs.org` |
+| `DISCOVERY_MAX_QUERIES_PER_MODULE` / `DISCOVERY_MAX_API_INSPECTIONS_PER_MODULE` / `DISCOVERY_MAX_CLONES_PER_MODULE` | progressive discovery budgets (clones are hard-capped at 2) |
 | `BUILD_STAGE_MAX_ATTEMPTS` / `BUILD_MAX_REPAIR_ATTEMPTS` | bounded retries and repair attempts |
 | `DATA_DIR` / `WORKSPACE_DIR` | artifact storage and generated workspaces |
 | `API_ORIGIN` | web only: where `/api/*` is rewritten (compose: `http://api:8000`) |
@@ -154,9 +216,19 @@ the `storage` profile and is only needed with `STORAGE_BACKEND=s3`.
   granted `blueprint` approval exists for the *current* blueprint version. Any
   material edit creates a new version and requires a fresh approval. Approval
   rows are immutable once decided.
-- **Discovery** — read-only research: query budgets, eligibility filters,
-  weighted ranking with stored evidence. Nothing is cloned in Planning Mode.
-- **Build** — 16 durable stages; every stage writes artifacts and can be paused,
+- **Discovery** — read-only research through the five-tier funnel (cache →
+  metadata → manifest/tree → entry points → clone finalists), with persisted
+  query/API/targeted/clone budgets and evidence. Nothing is cloned in Planning
+  Mode or before Tier 4 approves a finalist.
+- **Composition** — each approved module runs exactly one strategy: `package`
+  installs a library with generated glue, `extract` copies a compiler-resolved
+  source closure, `adapt_pattern` writes native code from a reference, and
+  `generate` is the no-candidate fallback. Chassis conflicts are rejected before
+  clone or require an architecture exception.
+- **Licensing** — the deterministic SPDX matrix decides compatibility from the
+  target license, candidate licenses and composition strategy. Missing/unknown
+  licenses and incompatible copyleft pause the build for a recorded approval.
+- **Build** — durable stages; every stage writes artifacts and can be paused,
   resumed or cancelled. A resumed run replays the idempotent stages, so it never
   continues from half-reconstructed memory. Per-workspace locks prevent
   concurrent builds.
@@ -174,7 +246,8 @@ the `storage` profile and is only needed with `STORAGE_BACKEND=s3`.
 | --- | --- |
 | Planning Mode cannot clone/install/execute | `security/policies.py` context mode + `assert_operation_allowed`, checked in snapshot, extraction, git and sandbox code; tested in `tests/unit/test_planning_guard.py` |
 | Only the sandbox executes code | `execution/sandbox.py`; the API process never runs generated code; tests use `FakeSandbox` |
-| Sandbox hardening | `docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 1000:1000 --pids-limit --cpus --memory`, tmpfs `/tmp`, command allowlist, denied-path patterns |
+| Two-phase sandbox | Phase 1: internal `reforge-egress` network, proxy-only egress to `registry.npmjs.org`, `--ignore-scripts`, only package-manager install commands accepted. Phase 2: `--network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 1000:1000 --pids-limit --cpus --memory`, tmpfs, command allowlist, denied-path patterns |
+| License policy | `packages/provenance/policy.py` deterministic matrix; missing/unknown/copyleft conflicts pause for a version-bound approval |
 | No Docker socket in the API container | `docker-compose.yml` deliberately omits the socket and pins `SANDBOX_MODE=fake`; real builds need a host-run API or a dedicated sandbox manager |
 | Immutable approvals and provenance | approval rows are append-only; `provenance` records original/result digests per file and refuses unlicensed extraction without a granted `license_exception` |
 | Secret handling | `reforge_observability.redaction` on logs, secret scan in validation, no secrets in artifacts or `.env.example` |
@@ -182,7 +255,43 @@ the `storage` profile and is only needed with `STORAGE_BACKEND=s3`.
 | Owned data only | every project route resolves ownership through `api/deps.py`; cross-user access returns 403 |
 | Sessions | Argon2 hashes, httpOnly `SameSite=Lax` cookie, `COOKIE_SECURE=true` in production |
 
-## 10. Troubleshooting
+## 10. Known limitations
+
+This section is the tracked operational copy; `docs/` is intentionally ignored
+by git and must not be the only place these limitations live. `RUNBOOK.md`
+itself is tracked in git, so this section is not dependent on the ignored
+`docs/` tree.
+
+- **npm-only egress allowlist.** Phase 1 permits exactly
+  `registry.npmjs.org`. A dependency that fetches Git tarballs, GitHub release
+  assets, native binaries or any other host fails closed. Add an exact reviewed
+  host to `infrastructure/docker/squid.conf`; do not use a wildcard.
+- **No live GitHub or LLM verification.** The gates use
+  `FixtureRepositoryProvider` and the fake LLM because no GitHub token or model
+  key is present. The live provider paths remain unverified against real
+  accounts, rate limits and model output.
+- **Compose API uses the fake sandbox.** The `api` container has no Docker
+  socket, so `docker-compose.yml` pins `SANDBOX_MODE=fake`. Real container
+  isolation is exercised only by the host-run API and
+  `scripts/docker_gate.py`.
+- **Vanilla Docker is not a microVM boundary.** Docker namespaces, dropped
+  capabilities, read-only filesystems and the internal egress network are the
+  MVP isolation. Production hardening still requires gVisor, Kata, Firecracker
+  or a dedicated sandbox service.
+- **Proxy availability is fail-closed.** If `egress-proxy` is not running,
+  phase 1 dependency fetch fails rather than falling back to open egress; the
+  spike reports `sandbox_egress.enforced=false` and exits non-zero.
+- **The diff-based assertion audit is base-relative and tracked-file-scoped.**
+  With the default `REFORGE_AUDIT_BASE=HEAD`, an empty diff (for example, a
+  clean checkout after the work has been committed) exits 0 and cannot detect a
+  weakening that is already in the base. Set `REFORGE_AUDIT_BASE` to the merge
+  base (normally `origin/main`) in CI; the report records `base_ref`,
+  `diff_empty` and this blind spot explicitly. Untracked test files are not in
+  `git diff`, so a skip/xfail marker in a brand-new untracked file is outside
+  this audit until the file is added; the audit does not use an allowlist or
+  exclude files.
+
+## 11. Troubleshooting
 
 - **api container unhealthy** — `docker compose logs api`. The entrypoint runs
   `alembic upgrade head` first; a database that is not accepting connections

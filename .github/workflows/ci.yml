@@ -1,0 +1,217 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  backend:
+    name: Backend lint, types, tests & spike
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js (TypeScript compiler for closure analysis)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Set up uv and Python
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          python-version: "3.13"
+
+      - name: Install Python workspace dependencies
+        run: uv sync --locked
+
+      - name: Lint Python (ruff)
+        run: uv run ruff check apps packages tests
+
+      - name: Typecheck Python (mypy)
+        run: >-
+          uv run mypy
+          apps/api/src
+          packages/blueprint-schema/src
+          packages/provenance/src
+          packages/observability/src
+
+      - name: Verify generated Blueprint TypeScript schema is up to date
+        run: |
+          uv run python -m reforge_blueprint_schema.codegen --out /tmp/blueprint.ts
+          diff -u apps/web/lib/generated/blueprint.ts /tmp/blueprint.ts
+
+      - name: Audit test assertion strength
+        env:
+          REFORGE_AUDIT_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || 'HEAD' }}
+        run: uv run python scripts/audit_test_strength.py
+
+      - name: Run full test suite (unit, contract, integration, E2E)
+        run: uv run pytest -q
+
+      - name: Run Milestone 0 headless composition spike
+        run: uv run python scripts/run_spike.py
+
+  web:
+    name: Web lint, typecheck & build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint web app (ESLint)
+        run: npm --workspace apps/web run lint
+
+      - name: Typecheck web app (tsc)
+        run: npm --workspace apps/web run typecheck
+
+      - name: Build web app (Next.js)
+        run: npm --workspace apps/web run build
+
+  postgres-and-api:
+    name: PostgreSQL migrations & live API smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: reforge
+          POSTGRES_PASSWORD: reforge
+          POSTGRES_DB: reforge
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U reforge -d reforge"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up uv and Python
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          python-version: "3.13"
+
+      - name: Install Python workspace dependencies
+        run: uv sync --locked
+
+      - name: Run Alembic migrations against PostgreSQL + pgvector
+        env:
+          DATABASE_URL: postgresql+asyncpg://reforge:reforge@127.0.0.1:5432/reforge
+        run: uv run alembic -c apps/api/alembic.ini upgrade head
+
+      - name: Boot FastAPI and verify live Blueprint v1.1 API + DB persistence
+        env:
+          DATABASE_URL: postgresql+asyncpg://reforge:reforge@127.0.0.1:5432/reforge
+          REDIS_URL: redis://127.0.0.1:6379/0
+          LLM_PROVIDER: fake
+          REPOSITORY_PROVIDER: fixture
+          SANDBOX_MODE: fake
+          STORAGE_BACKEND: local
+          REFORGE_BLUEPRINT_URL: http://127.0.0.1:8001
+          REFORGE_BLUEPRINT_DATABASE_URL: postgresql+asyncpg://reforge:reforge@127.0.0.1:5432/reforge
+        run: |
+          uv run uvicorn reforge_api.main:app --host 127.0.0.1 --port 8001 > /tmp/reforge-api.log 2>&1 &
+          API_PID=$!
+          trap 'kill $API_PID 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8001/ready >/dev/null 2>&1; then
+              break
+            fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8001/health
+          curl -fsS http://127.0.0.1:8001/health/live
+          curl -fsS http://127.0.0.1:8001/ready
+          uv run python scripts/verify_blueprint_api.py
+
+  docker-sandbox:
+    name: Two-phase Docker sandbox & egress policy
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Set up uv and Python
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          python-version: "3.13"
+
+      - name: Install Python workspace dependencies
+        run: uv sync --locked
+
+      - name: Build hardened sandbox image
+        run: docker build -f infrastructure/docker/sandbox.Dockerfile -t reforge-sandbox:latest .
+
+      - name: Start Squid allowlisted egress proxy
+        run: |
+          cp .env.example .env
+          docker compose up -d egress-proxy
+          for i in $(seq 1 30); do
+            STATUS=$(docker inspect --format '{{.State.Health.Status}}' "$(docker compose ps -q egress-proxy)" 2>/dev/null || echo "starting")
+            if [ "$STATUS" = "healthy" ]; then
+              echo "egress-proxy is healthy"
+              break
+            fi
+            sleep 2
+          done
+          docker compose ps
+
+      - name: Run Milestone 0 spike inside real two-phase Docker sandbox
+        run: uv run python scripts/run_spike.py --sandbox docker
+
+      - name: Tear down Compose services
+        if: always()
+        run: docker compose down --remove-orphans
