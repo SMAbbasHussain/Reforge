@@ -4,9 +4,23 @@ from __future__ import annotations
 
 from typing import Any
 
-from reforge_api.providers.llm.base import LLMProvider
+from reforge_observability import get_logger
 
-PLANNING_TASKS = frozenset({"planning", "requirements", "decomposition", "architecture", "preview_edit"})
+from reforge_api.providers.llm.base import LLMProvider, LLMProviderError
+
+log = get_logger(__name__)
+
+PLANNING_TASKS = frozenset(
+    {
+        "planning",
+        "requirements",
+        "decomposition",
+        "architecture",
+        "presentation",
+        "preview_edit",
+        "product_verification",
+    }
+)
 
 
 class RoutedLLMProvider:
@@ -46,13 +60,31 @@ class RoutedLLMProvider:
         max_tokens: int = 4096,
     ) -> dict[str, Any]:
         provider = self.provider_for_task(task)
-        return await provider.complete_json(
-            task=task,
-            system=system,
-            user=user,
-            schema_hint=schema_hint,
-            max_tokens=max_tokens,
-        )
+        try:
+            return await provider.complete_json(
+                task=task,
+                system=system,
+                user=user,
+                schema_hint=schema_hint,
+                max_tokens=max_tokens,
+            )
+        except LLMProviderError as exc:
+            if provider is self._default:
+                raise
+            log.warning(
+                "llm_provider_fallback",
+                task=task,
+                primary_provider=getattr(provider, "name", "primary"),
+                fallback_provider=getattr(self._default, "name", "default"),
+                error=str(exc),
+            )
+            return await self._default.complete_json(
+                task=task,
+                system=system,
+                user=user,
+                schema_hint=schema_hint,
+                max_tokens=max_tokens,
+            )
 
     async def embed(self, texts: list[str], *, task: str = "embedding") -> list[list[float]]:
         provider = self.provider_for_task(task)

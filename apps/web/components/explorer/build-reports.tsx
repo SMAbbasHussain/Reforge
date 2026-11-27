@@ -11,6 +11,8 @@ import {
   api,
   type Artifact,
   type BuildManifest,
+  type CleanupReport,
+  type ProductVerificationReport,
   type ReviewReport,
 } from "@/lib/api";
 import { DownloadButton } from "@/components/build/download-button";
@@ -18,16 +20,26 @@ import { DownloadButton } from "@/components/build/download-button";
 export function BuildReports({
   manifest,
   review,
+  productVerification,
+  cleanupReport,
   artifacts,
 }: {
   manifest: BuildManifest | null;
   review: ReviewReport | null;
+  productVerification?: ProductVerificationReport | null;
+  cleanupReport?: CleanupReport | null;
   artifacts: Artifact[];
 }) {
   const manifestArtifact = artifacts.find(
     (row) => row.kind === "build-manifest",
   );
   const reviewArtifact = artifacts.find((row) => row.kind === "review-report");
+  const verificationArtifact = artifacts.find(
+    (row) => row.kind === "product-verification",
+  );
+  const cleanupArtifact = artifacts.find(
+    (row) => row.kind === "codebase-cleanup",
+  );
   const checks = [
     ["Build checks", manifest?.validation?.build_passed],
     ["Unit tests", manifest?.validation?.unit_tests_passed],
@@ -168,6 +180,197 @@ export function BuildReports({
           )}
         </section>
       </div>
+      {productVerification && (
+        <section
+          className="coven-report-panel coven-product-verification"
+          aria-labelledby="product-verification-heading"
+        >
+          <div className="coven-pv-header">
+            <div>
+              <h3 id="product-verification-heading">
+                <ShieldCheck size={20} aria-hidden="true" />
+                Requirements &amp; product alignment
+              </h3>
+              <p>{productVerification.summary}</p>
+            </div>
+            <div className="coven-pv-badges">
+              <span
+                className={`coven-status ${productVerification.satisfied ? "success" : "warning"}`}
+              >
+                {productVerification.satisfied ? "Aligned" : "Needs review"} ·{" "}
+                {Math.round(productVerification.alignment_score * 100)}%
+              </span>
+              {productVerification.auto_repaired && (
+                <span className="coven-status accent">Auto-corrected</span>
+              )}
+            </div>
+          </div>
+          {productVerification.repair_summary && (
+            <p className="coven-pv-repair">
+              <strong>Auto-fix applied:</strong>{" "}
+              {productVerification.repair_summary}
+            </p>
+          )}
+          {!!productVerification.mismatches.length && (
+            <div className="coven-pv-issues">
+              <strong>Mismatches flagged:</strong>
+              <ul>
+                {productVerification.mismatches.map((item, idx) => (
+                  <li key={idx}>
+                    <CircleAlert size={14} aria-hidden="true" />
+                    {item}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {!!productVerification.requirements_checked.length && (
+            <details className="coven-report-details" open>
+              <summary>
+                Requirements checked{" "}
+                <span>
+                  {
+                    productVerification.requirements_checked.filter(
+                      (r) => r.satisfied,
+                    ).length
+                  }
+                  /{productVerification.requirements_checked.length}
+                </span>
+                <ChevronDown size={15} aria-hidden="true" />
+              </summary>
+              <ul className="coven-report-checks">
+                {productVerification.requirements_checked.map((req) => (
+                  <li key={req.id}>
+                    <span>
+                      {req.statement}
+                      {req.evidence && <small>{req.evidence}</small>}
+                      {!req.satisfied && req.gap && (
+                        <small className="has-error">{req.gap}</small>
+                      )}
+                    </span>
+                    <strong className={req.satisfied ? "is-pass" : "has-error"}>
+                      {req.satisfied ? (
+                        <Check size={14} aria-hidden="true" />
+                      ) : (
+                        <CircleAlert size={14} aria-hidden="true" />
+                      )}
+                      {req.satisfied ? "Met" : "Gap"}
+                    </strong>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+          {!!productVerification.modules_checked.length && (
+            <details className="coven-report-details">
+              <summary>
+                Modules checked{" "}
+                <span>
+                  {
+                    productVerification.modules_checked.filter(
+                      (m) => m.represented,
+                    ).length
+                  }
+                  /{productVerification.modules_checked.length}
+                </span>
+                <ChevronDown size={15} aria-hidden="true" />
+              </summary>
+              <ul className="coven-report-checks">
+                {productVerification.modules_checked.map((mod) => (
+                  <li key={mod.id}>
+                    <span>
+                      {mod.name}
+                      {mod.evidence && <small>{mod.evidence}</small>}
+                    </span>
+                    <strong
+                      className={mod.represented ? "is-pass" : "has-error"}
+                    >
+                      {mod.represented ? (
+                        <Check size={14} aria-hidden="true" />
+                      ) : (
+                        <CircleAlert size={14} aria-hidden="true" />
+                      )}
+                      {mod.represented ? "Verified" : "Missing"}
+                    </strong>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+          {verificationArtifact && (
+            <DownloadButton
+              compact
+              url={api.artifactUrl(verificationArtifact.id)}
+              label="Download alignment report"
+              filename="product-verification.json"
+            />
+          )}
+        </section>
+      )}
+      {cleanupReport && (
+        <section
+          className="coven-report-panel coven-product-verification"
+          aria-labelledby="cleanup-report-heading"
+        >
+          <div className="coven-pv-header">
+            <div>
+              <h3 id="cleanup-report-heading">
+                <Check size={19} aria-hidden="true" />
+                Codebase cleanup
+              </h3>
+              <p>{cleanupReport.summary}</p>
+            </div>
+            <div className="coven-pv-badges">
+              <span className="coven-status success">
+                {cleanupReport.removed_file_count} files removed ·{" "}
+                {cleanupReport.pruned_reference_count} refs pruned
+              </span>
+            </div>
+          </div>
+          {!!cleanupReport.removed_files.length && (
+            <details className="coven-report-details">
+              <summary>
+                Removed unused files{" "}
+                <span>{cleanupReport.removed_files.length}</span>
+                <ChevronDown size={15} aria-hidden="true" />
+              </summary>
+              <ul className="coven-generated-files">
+                {cleanupReport.removed_files.map((filePath) => (
+                  <li key={filePath}>
+                    <code>{filePath}</code>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+          {!!cleanupReport.pruned_references.length && (
+            <details className="coven-report-details">
+              <summary>
+                Pruned stale references{" "}
+                <span>{cleanupReport.pruned_references.length}</span>
+                <ChevronDown size={15} aria-hidden="true" />
+              </summary>
+              <ul className="coven-generated-files">
+                {cleanupReport.pruned_references.map((item, idx) => (
+                  <li key={`${item.file}-${idx}`}>
+                    <code>{item.file}</code>
+                    <span>{item.reference}</span>
+                    <p>{item.reason}</p>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+          {cleanupArtifact && (
+            <DownloadButton
+              compact
+              url={api.artifactUrl(cleanupArtifact.id)}
+              label="Download cleanup report"
+              filename="codebase-cleanup.json"
+            />
+          )}
+        </section>
+      )}
       {manifest && (
         <>
           <div

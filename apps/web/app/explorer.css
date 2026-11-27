@@ -426,23 +426,49 @@
 .coven-source-tree-title {
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 18px 16px 12px;
+  gap: 8px;
+  padding: 15px 14px 11px;
 }
 .coven-source-tree-title h3 {
-  font-size: 14px;
-}
-.coven-source-tree-title > span {
-  margin-left: auto;
   font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
   color: var(--coven-muted);
+}
+.coven-tree-actions {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.coven-tree-action-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 5px;
+  display: grid;
+  place-items: center;
+  color: var(--coven-muted);
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+.coven-tree-action-btn:hover {
+  color: var(--coven-ink);
+  background: var(--coven-surface-raised);
+  border-color: var(--coven-line);
+}
+.coven-tree-total {
+  font-size: 11px;
+  color: var(--coven-muted);
+  padding-left: 4px;
+  font-variant-numeric: tabular-nums;
 }
 .coven-file-search {
   display: flex;
   gap: 9px;
   align-items: center;
   margin: 0 12px;
-  padding: 9px 10px;
+  padding: 8px 10px;
   background: #19141f;
   border: 1px solid #66516f;
   border-radius: 6px;
@@ -468,52 +494,81 @@
   padding: 3px;
 }
 .coven-file-count {
-  padding: 9px 16px;
+  padding: 8px 14px;
   color: var(--coven-muted);
   font-size: 11px;
 }
-.coven-source-files nav {
-  max-height: 500px;
+.coven-file-tree {
+  max-height: 520px;
   overflow-y: auto;
-  padding: 0 8px 12px;
+  overflow-x: auto;
+  padding: 0 6px 12px;
+  user-select: none;
 }
-.coven-source-files nav > button {
+.coven-tree-row {
   display: flex;
-  gap: 10px;
-  align-items: flex-start;
+  align-items: center;
+  gap: 6px;
   width: 100%;
-  text-align: left;
-  padding: 9px;
+  min-height: 28px;
+  padding: 4px 8px;
+  border: 0;
   border-radius: 5px;
-  margin-top: 3px;
-}
-.coven-source-files nav > button > svg {
-  flex-shrink: 0;
-  margin-top: 3px;
-  color: var(--coven-muted);
-}
-.coven-source-files nav > button > span {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.coven-source-files nav strong {
-  display: block;
+  background: transparent;
+  color: var(--coven-ink);
   font-size: 12px;
-  font-weight: 550;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
 }
-.coven-source-files nav small {
-  display: block;
-  color: var(--coven-muted);
-  font-size: 10px;
-}
-.coven-source-files nav > button[aria-current],
-.coven-source-files nav > button:hover {
+.coven-tree-row:hover {
   background: var(--coven-surface-raised);
+}
+.coven-tree-file-row.is-active {
+  background: rgba(212, 134, 83, 0.16);
+  color: var(--coven-accent);
+  outline: 1px solid rgba(212, 134, 83, 0.4);
+  outline-offset: -1px;
+}
+.coven-tree-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  flex-shrink: 0;
+  color: var(--coven-muted);
+}
+.coven-tree-folder-icon {
+  flex-shrink: 0;
+  color: #d6a97a;
+}
+.coven-tree-folder-row.is-open .coven-tree-folder-icon {
   color: var(--coven-accent);
 }
-.coven-source-files nav > button[aria-current] {
-  outline: 1px solid #66516f;
-  outline-offset: -1px;
+.coven-tree-file-icon {
+  flex-shrink: 0;
+  color: var(--coven-muted);
+}
+.coven-tree-file-row.is-active .coven-tree-file-icon {
+  color: var(--coven-accent);
+}
+.coven-tree-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  flex: 1;
+}
+.coven-tree-badge {
+  margin-left: auto;
+  font-size: 10px;
+  color: var(--coven-muted);
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  font-variant-numeric: tabular-nums;
+}
+.coven-tree-children {
+  position: relative;
 }
 .coven-file-no-results {
   padding: 15px 8px;
@@ -714,6 +769,63 @@
 }
 .coven-review-findings code {
   font-size: 12px;
+}
+.coven-product-verification {
+  margin-top: 22px;
+}
+.coven-pv-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+.coven-pv-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.coven-pv-repair {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid #44684e;
+  background: rgba(35, 55, 43, 0.35);
+  color: #c1e1c8 !important;
+  font-size: 12px;
+  margin-bottom: 14px;
+}
+.coven-pv-issues {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid #6b3640;
+  background: rgba(74, 30, 39, 0.35);
+  font-size: 12px;
+  margin-bottom: 14px;
+}
+.coven-pv-issues strong {
+  color: #ffb5b2;
+  display: block;
+  margin-bottom: 6px;
+}
+.coven-pv-issues li {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  color: #f3cdd2;
+  margin-top: 4px;
+}
+.coven-product-verification .coven-report-checks li > span {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.coven-product-verification .coven-report-checks small {
+  color: var(--coven-muted);
+  font-size: 11px;
+}
+.coven-product-verification .coven-report-checks small.has-error {
+  color: #ffb5b2;
 }
 .coven-composition-summary {
   display: grid;

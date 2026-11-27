@@ -8,6 +8,8 @@ import {
   type Artifact,
   type Build,
   type BuildManifest,
+  type CleanupReport,
+  type ProductVerificationReport,
   type Project,
   type ReviewReport,
   type User,
@@ -22,6 +24,8 @@ type ExportData = {
   files: Record<string, string>;
   manifest: BuildManifest | null;
   review: ReviewReport | null;
+  productVerification: ProductVerificationReport | null;
+  cleanupReport: CleanupReport | null;
   issues: string[];
 };
 
@@ -68,14 +72,20 @@ export function useExplorer(projectId: string) {
           return null;
         }
       }
-      const [manifest, review, listing] = await Promise.all([
-        read<BuildManifest>("build-manifest", "The build manifest"),
-        read<ReviewReport>("review-report", "The review report"),
-        read<{ files: Record<string, string> }>(
-          "source-listing",
-          "The source listing",
-        ),
-      ]);
+      const [manifest, review, productVerification, cleanupReport, listing] =
+        await Promise.all([
+          read<BuildManifest>("build-manifest", "The build manifest"),
+          read<ReviewReport>("review-report", "The review report"),
+          read<ProductVerificationReport>(
+            "product-verification",
+            "The requirements verification report",
+          ),
+          read<CleanupReport>("codebase-cleanup", "The cleanup report"),
+          read<{ files: Record<string, string> }>(
+            "source-listing",
+            "The source listing",
+          ),
+        ]);
       if (requestId !== sequence.current) return false;
       const files = Object.fromEntries(
         Object.entries(listing?.files ?? {}).filter(
@@ -91,6 +101,8 @@ export function useExplorer(projectId: string) {
         files,
         manifest,
         review,
+        productVerification,
+        cleanupReport,
         issues,
       });
       return true;

@@ -285,6 +285,8 @@ export function Explorer({ projectId }: { projectId: string }) {
               <BuildReports
                 manifest={data?.manifest ?? null}
                 review={data?.review ?? null}
+                productVerification={data?.productVerification ?? null}
+                cleanupReport={data?.cleanupReport ?? null}
                 artifacts={data?.artifacts ?? []}
               />
             </div>

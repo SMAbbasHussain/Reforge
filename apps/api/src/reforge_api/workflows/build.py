@@ -37,8 +37,9 @@ from reforge_api.agents.base import finish_task, start_task
 from reforge_api.agents.contracts import IntegratorInput, ReviewerInput
 from reforge_api.agents.discovery import DiscoveryAgent, DiscoveryBudget, selection_output
 from reforge_api.agents.integrator import IntegratorAgent
+from reforge_api.agents.planning import normalize_repository_urls
 from reforge_api.agents.reviewer import ReviewerAgent
-from reforge_api.compatibility.app_generator import write_runnable_app
+from reforge_api.compatibility.app_generator import verify_and_align_app, write_runnable_app
 from reforge_api.compatibility.contracts import write_contracts
 from reforge_api.compatibility.dependencies import (
     detect_conflicts,
@@ -85,10 +86,12 @@ from reforge_api.domain.projects import transition_project
 from reforge_api.domain.state_machine import assert_build_transition
 from reforge_api.events.bus import publish
 from reforge_api.events.types import EventType
+from reforge_api.execution.cleanup import cleanup_workspace
 from reforge_api.execution.sandbox import SandboxManager, get_sandbox
 from reforge_api.execution.test_runner import (
     CheckResult,
     ValidationReport,
+    redact_secrets,
     run_sandbox_check,
     run_validation,
 )
@@ -107,6 +110,7 @@ from reforge_api.security.policies import build_mode
 from reforge_api.settings import Settings, get_settings
 from reforge_api.shared.errors import Conflict, NotFound, ReforgeError
 from reforge_api.shared.time import utcnow
+from reforge_api.workflows.discovery import consolidate_user_repository_evaluations
 
 log = get_logger(__name__)
 
@@ -164,6 +168,8 @@ class BuildContext:
     dependencies: dict[str, str] = field(default_factory=dict)
     conflicts: list[dict[str, Any]] = field(default_factory=list)
     validation: ValidationReport | None = None
+    product_verification: dict[str, Any] = field(default_factory=dict)
+    cleanup_report: dict[str, Any] = field(default_factory=dict)
 
 
 def _now_iso() -> str:
@@ -664,6 +670,8 @@ def _stage_handlers() -> dict[BuildStage, Callable[[BuildContext], Awaitable[Non
         BuildStage.INTEGRATION_VALIDATION: _stage_integration_validation,
         BuildStage.SECURITY_VALIDATION: _stage_security_validation,
         BuildStage.END_TO_END_VALIDATION: _stage_end_to_end_validation,
+        BuildStage.PRODUCT_VERIFICATION: _stage_product_verification,
+        BuildStage.CODEBASE_CLEANUP: _stage_codebase_cleanup,
         BuildStage.ARTIFACT_PACKAGING: _stage_artifact_packaging,
     }
 
@@ -692,6 +700,10 @@ async def _stage_blueprint_validation(ctx: BuildContext) -> None:
 
 async def _stage_candidate_discovery(ctx: BuildContext) -> None:
     agent = DiscoveryAgent(ctx.provider, ctx.settings)
+    user_repositories = normalize_repository_urls(
+        (ctx.blueprint.metadata or {}).get("user_repositories") or []
+    )
+    ran_any = False
     for module in ctx.blueprint.modules:
         rows = (
             await ctx.db.execute(
@@ -705,6 +717,7 @@ async def _stage_candidate_discovery(ctx: BuildContext) -> None:
         ).scalars().all()
         if rows:
             continue
+        ran_any = True
         budget = DiscoveryBudget(
             max_queries_per_module=ctx.settings.discovery_max_queries_per_module,
             max_candidates_per_module=ctx.settings.discovery_max_candidates_per_module,
@@ -720,6 +733,7 @@ async def _stage_candidate_discovery(ctx: BuildContext) -> None:
             blueprint_version_id=ctx.version.id,
             module=module.model_dump(mode="json"),
             budget=budget,
+            user_repositories=user_repositories,
         )
         await publish(
             ctx.db,
@@ -728,6 +742,8 @@ async def _stage_candidate_discovery(ctx: BuildContext) -> None:
             payload={"module_id": module.id, "queries": budget.used_queries},
             build_id=ctx.build.id,
         )
+    if ran_any and user_repositories:
+        await consolidate_user_repository_evaluations(ctx.db, ctx.version.id)
 
 
 async def _stage_repository_acquisition(ctx: BuildContext) -> None:
@@ -738,6 +754,7 @@ async def _stage_repository_acquisition(ctx: BuildContext) -> None:
                 .where(
                     CandidateEvaluation.blueprint_version_id == ctx.version.id,
                     CandidateEvaluation.module_id == module.id,
+                    CandidateEvaluation.decision != CandidateDecision.REJECTED.value,
                 )
                 .order_by(CandidateEvaluation.rank)
             )
@@ -781,7 +798,12 @@ async def _stage_repository_analysis(ctx: BuildContext) -> None:
 
 async def _stage_candidate_selection(ctx: BuildContext) -> None:
     summary: dict[str, Any] = {}
+    modules_by_id = {module.id: module for module in ctx.blueprint.modules}
     for module_id, selection in ctx.selections.items():
+        module = modules_by_id.get(module_id)
+        module_label = module.name if module is not None else module_id
+        winner_name = f"{selection.repository.owner}/{selection.repository.name}"
+        winner_score = float((selection.evaluation.scores or {}).get("total") or 0.0)
         rows = (
             await ctx.db.execute(
                 select(CandidateEvaluation)
@@ -793,12 +815,34 @@ async def _stage_candidate_selection(ctx: BuildContext) -> None:
             )
         ).scalars().all()
         for row in rows:
+            evidence = dict(row.evidence or {})
             if row.id == selection.evaluation.id:
                 row.decision = CandidateDecision.SELECTED.value
-                row.decision_reason = f"Selected for {module_id}: highest weighted fit"
+                why = str(evidence.get("why_selected") or "").strip()
+                if why:
+                    row.decision_reason = f"Selected for {module_label}: {why}"
+                else:
+                    row.decision_reason = (
+                        f"Selected for {module_label}: highest weighted fit ({winner_score:.2f}) "
+                        f"from {winner_name}."
+                    )
+                evidence["why_selected"] = row.decision_reason
+                row.evidence = evidence
+            elif row.decision == CandidateDecision.REJECTED.value and (row.decision_reason or "").strip():
+                # Preserve specific discovery rejection reasons (language, chassis conflict, user link error, etc.)
+                if not evidence.get("rejection_reason"):
+                    evidence["rejection_reason"] = row.decision_reason
+                    row.evidence = evidence
             else:
                 row.decision = CandidateDecision.REJECTED.value
-                row.decision_reason = f"Not selected for {module_id}: lower weighted fit than {selection.evaluation.id}"
+                row_score = float((row.scores or {}).get("total") or 0.0)
+                reason = (
+                    f"Not selected for {module_label}: lower overall fit ({row_score:.2f}) "
+                    f"than {winner_name} ({winner_score:.2f})."
+                )
+                row.decision_reason = reason
+                evidence["rejection_reason"] = reason
+                row.evidence = evidence
         summary[module_id] = selection_output(list(rows))
         await publish(
             ctx.db,
@@ -1042,6 +1086,39 @@ async def _stage_source_extraction(ctx: BuildContext) -> None:
         component.destination_paths = destination_paths
         component.transformation_records = transformations
         component.integration_status = IntegrationStatus.EXTRACTED.value
+
+        # Record exact usage details on the selected candidate evaluation so the Discover tab
+        # shows what was actually used from this repository and why.
+        if strategy == "extract":
+            preview_paths = ", ".join(source_paths[:4])
+            more = f" (+{len(source_paths) - 4} more)" if len(source_paths) > 4 else ""
+            usage_summary = (
+                f"Extracted {len(source_paths)} source file(s) ({preview_paths}{more}) for {module.name}."
+                if source_paths
+                else f"No extractable source files found for {module.name}; module deferred to generated scaffold."
+            )
+        elif strategy == "package":
+            pkgs = [str(p) for p in (module.package_dependencies or [])]
+            usage_summary = (
+                f"Installed package dependency ({', '.join(pkgs)}) with canonical adapter for {module.name}."
+                if pkgs
+                else f"Wired managed package adapter for {module.name}."
+            )
+        elif strategy == "adapt_pattern":
+            usage_summary = (
+                f"Adapted architectural pattern from {selection.repository.owner}/{selection.repository.name} "
+                f"into {len(destination_paths)} native file(s) for {module.name}."
+            )
+        else:
+            usage_summary = f"Generated {len(destination_paths)} native file(s) for {module.name}."
+        selection.evaluation.evidence = {
+            **(selection.evaluation.evidence or {}),
+            "composition_strategy": strategy,
+            "used_files": source_paths if source_paths else destination_paths,
+            "destination_paths": destination_paths,
+            "commit_sha": selection.snapshot.commit_sha if selection.snapshot else None,
+            "usage_summary": usage_summary,
+        }
         artifact = await put_artifact(
             ctx.db,
             project_id=ctx.project.id,
@@ -1156,7 +1233,11 @@ async def _stage_dependency_resolution(ctx: BuildContext) -> None:
         await write_runnable_app(
             ctx.root,
             project_name=ctx.project.name or ctx.blueprint.project.name,
-            description=ctx.project.description or ctx.blueprint.project.description,
+            description=str(
+                (ctx.blueprint.metadata or {}).get("idea")
+                or ctx.blueprint.project.description
+                or ctx.project.description
+            ),
             blueprint_doc=ctx.blueprint.model_dump(mode="json"),
             llm=ctx.llm,
         )
@@ -1303,6 +1384,21 @@ async def _stage_integration_validation(ctx: BuildContext) -> None:
 
 async def _stage_security_validation(ctx: BuildContext) -> None:
     base = await run_validation(ctx.sandbox, ctx.root, categories=("security",))
+    secret_check = next((c for c in base.checks if c.name == "secret-scan"), None)
+    if secret_check is not None and not secret_check.passed:
+        redacted = redact_secrets(ctx.root)
+        if redacted:
+            ctx.build.repair_attempts += 1
+            await workspace_checkpoint(ctx.workspace, "redact hardcoded secret literals")
+            redaction_artifact = await put_artifact(
+                ctx.db,
+                project_id=ctx.project.id,
+                kind="security-redaction",
+                data={"redacted_files": redacted},
+                build_id=ctx.build.id,
+            )
+            ctx.artifacts["security-redaction"] = redaction_artifact.id
+            base = await run_validation(ctx.sandbox, ctx.root, categories=("security",))
     files = [record for extraction in ctx.extractions.values() for record in extraction.file_provenance]
     transformations = [
         record for extraction in ctx.extractions.values() for record in extraction.transformations
@@ -1385,9 +1481,13 @@ async def _stage_security_validation(ctx: BuildContext) -> None:
         checks=[*(ctx.validation.checks if ctx.validation else []), *report.checks]
     )
     if not report.passed:
+        failure_summary = "; ".join(
+            f"{check.name}: {check.output}" if check.output else check.name
+            for check in report.failures
+        )
         raise BuildValidationError(
-            "security validation failed",
-            details={"failures": [check.name for check in report.failures]},
+            f"security validation failed ({failure_summary[:300]})",
+            details={"failures": [check.as_dict() for check in report.failures]},
         )
 
 
@@ -1404,6 +1504,99 @@ async def _stage_end_to_end_validation(ctx: BuildContext) -> None:
     )
     if not result.passed:
         raise BuildValidationError("the assembled application did not start", details={"output": result.output})
+
+
+async def _stage_product_verification(ctx: BuildContext) -> None:
+    """Compare built application & integrated modules against blueprint requirements and auto-fix mismatches."""
+    task = await start_task(
+        ctx.db,
+        project_id=ctx.project.id,
+        build_id=ctx.build.id,
+        agent_type=AgentType.REVIEWER,
+        task_type="product_verification",
+    )
+    integrated_modules = sorted(set(ctx.extractions) | set(ctx.generated) | set(ctx.selections))
+    report = await verify_and_align_app(
+        ctx.root,
+        project_name=ctx.project.name or ctx.blueprint.project.name,
+        description=str(
+            (ctx.blueprint.metadata or {}).get("idea")
+            or ctx.blueprint.project.description
+            or ctx.project.description
+        ),
+        blueprint_doc=ctx.blueprint.model_dump(mode="json"),
+        integrated_modules=integrated_modules,
+        llm=ctx.llm,
+    )
+    ctx.product_verification = report
+    artifact = await put_artifact(
+        ctx.db,
+        project_id=ctx.project.id,
+        kind="product-verification",
+        data=report,
+        build_id=ctx.build.id,
+        created_by_task_id=task.id,
+    )
+    await finish_task(ctx.db, task, result_artifact_id=artifact.id)
+    ctx.artifacts["product-verification"] = artifact.id
+
+    check = CheckResult(
+        name="product-alignment",
+        category="end_to_end",
+        passed=bool(report.get("satisfied", True)),
+        output=str(report.get("summary") or "")[:400],
+    )
+    ctx.validation = ValidationReport(
+        checks=[*(ctx.validation.checks if ctx.validation else []), check]
+    )
+    await publish(
+        ctx.db,
+        project_id=ctx.project.id,
+        event_type=EventType.TEST_PASSED,
+        payload={
+            "validation": "product_verification",
+            "satisfied": bool(report.get("satisfied")),
+            "alignment_score": report.get("alignment_score"),
+            "auto_repaired": bool(report.get("auto_repaired")),
+            "artifact_id": artifact.id,
+        },
+        build_id=ctx.build.id,
+    )
+
+
+async def _stage_codebase_cleanup(ctx: BuildContext) -> None:
+    """Remove unused/excluded files, temp patches, dead references, and empty directories."""
+    task = await start_task(
+        ctx.db,
+        project_id=ctx.project.id,
+        build_id=ctx.build.id,
+        agent_type=AgentType.INTEGRATOR,
+        task_type="codebase_cleanup",
+    )
+    active_modules = {module.id for module in ctx.blueprint.modules}
+    cleanup = cleanup_workspace(ctx.root, active_modules=active_modules)
+    ctx.cleanup_report = cleanup.as_dict()
+
+    # Keep provenance / extractions in sync if an incompatible excluded module was removed.
+    for mod_id in cleanup.removed_modules:
+        ctx.extractions.pop(mod_id, None)
+        ctx.generated.pop(mod_id, None)
+        if mod_id not in ctx.deferred:
+            ctx.deferred.append(mod_id)
+
+    if cleanup.removed_files or cleanup.pruned_references:
+        await workspace_checkpoint(ctx.workspace, "cleanup unused files and references")
+
+    artifact = await put_artifact(
+        ctx.db,
+        project_id=ctx.project.id,
+        kind="codebase-cleanup",
+        data=ctx.cleanup_report,
+        build_id=ctx.build.id,
+        created_by_task_id=task.id,
+    )
+    await finish_task(ctx.db, task, result_artifact_id=artifact.id)
+    ctx.artifacts["codebase-cleanup"] = artifact.id
 
 
 def _count_lines(text: str) -> int:
@@ -1539,6 +1732,11 @@ async def _stage_artifact_packaging(ctx: BuildContext) -> None:
         "review_findings": len(review_output.findings),
         "attribution_complete": review_output.attribution_complete,
         "architecture_conformant": review_output.architecture_conformant,
+        "product_alignment_satisfied": bool(ctx.product_verification.get("satisfied", True)),
+        "product_alignment_score": float(ctx.product_verification.get("alignment_score", 1.0)),
+        "product_auto_repaired": bool(ctx.product_verification.get("auto_repaired", False)),
+        "cleanup_removed_files": int(ctx.cleanup_report.get("removed_file_count", 0)),
+        "cleanup_pruned_references": int(ctx.cleanup_report.get("pruned_reference_count", 0)),
     }
 
     manifest_artifact = await put_artifact(

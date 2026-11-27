@@ -75,6 +75,7 @@ class OpenAICompatibleProvider:
         self._settings = settings
         self._model_overrides = dict(model_overrides or {})
         self._fallback_models = list(fallback_models or [])
+        self._unavailable_models: set[str] = set()
         self._max_retries = (
             max(0, max_retries) if max_retries is not None else max(0, settings.llm_max_retries)
         )
@@ -98,7 +99,8 @@ class OpenAICompatibleProvider:
         for fallback in self._fallback_models:
             if fallback and fallback not in models:
                 models.append(fallback)
-        return models
+        available = [m for m in models if m not in self._unavailable_models]
+        return available or models
 
     async def complete_json(
         self,
@@ -190,12 +192,17 @@ class OpenAICompatibleProvider:
                         details={"body": response.text[:500], "model": model_name},
                     )
                     if attempt < model_max_retries:
-                        await asyncio.sleep(0.35 * (2**attempt))
+                        retry_after = response.headers.get("retry-after", "").strip()
+                        delay = 0.5 * (2**attempt)
+                        if retry_after.isdigit():
+                            delay = min(5.0, max(delay, float(retry_after)))
+                        await asyncio.sleep(delay)
                         attempt += 1
                         continue
                     break
 
                 if response.status_code == 404 and has_more_models:
+                    self._unavailable_models.add(model_name)
                     last_error = LLMProviderError(
                         f"LLM model {model_name} not found (HTTP 404)",
                         details={"body": response.text[:500], "model": model_name},

@@ -188,3 +188,45 @@ async def test_openai_compat_drops_response_format_when_model_rejects_it() -> No
     assert "response_format" in calls[0]
     assert "response_format" not in calls[1]
     await provider.aclose()
+
+
+async def test_routed_provider_falls_back_to_default_on_primary_error() -> None:
+    class _FailingPrimary(_StubProvider):
+        async def complete_json(self, **kwargs: Any) -> dict[str, Any]:
+            raise LLMProviderError("HTTP 503 overloaded")
+
+    primary = _FailingPrimary("gemini")
+    default = _StubProvider("openrouter")
+    router = RoutedLLMProvider(default_provider=default, planning_provider=primary)
+
+    result = await router.complete_json(task="requirements", system="s", user="u")
+    assert result == {"provider": "openrouter", "task": "requirements"}
+
+
+async def test_openai_compat_caches_404_unavailable_models() -> None:
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode("utf-8"))
+        seen.append(body["model"])
+        if body["model"] == "missing-model":
+            return httpx.Response(404, json={"error": {"message": "not found"}})
+        return httpx.Response(200, json={"choices": [{"message": {"content": '{"ok": true}'}}]})
+
+    client = httpx.AsyncClient(
+        base_url="https://generativelanguage.googleapis.com/v1beta/openai",
+        transport=httpx.MockTransport(handler),
+    )
+    settings = Settings(llm_provider="gemini", gemini_api_key="k", llm_model_planning="missing-model")
+    provider = OpenAICompatibleProvider(
+        settings,
+        api_key="k",
+        base_url="https://generativelanguage.googleapis.com/v1beta/openai",
+        fallback_models=["gemini-3-flash-preview"],
+        max_retries=0,
+        client=client,
+    )
+    assert await provider.complete_json(task="planning", system="s", user="u") == {"ok": True}
+    assert await provider.complete_json(task="planning", system="s", user="u") == {"ok": True}
+    assert seen == ["missing-model", "gemini-3-flash-preview", "gemini-3-flash-preview"]
+    await provider.aclose()

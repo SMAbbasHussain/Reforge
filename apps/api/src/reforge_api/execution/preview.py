@@ -351,7 +351,8 @@ def render_preview_html(
 def read_workspace_preview_html(workspace_root: Path | None) -> str | None:
     if workspace_root is None:
         return None
-    candidate = workspace_root / "public" / "index.html"
-    if candidate.is_file():
-        return candidate.read_text(encoding="utf-8", errors="replace")
+    for filename in ("app.html", "index.html"):
+        candidate = workspace_root / "public" / filename
+        if candidate.is_file():
+            return candidate.read_text(encoding="utf-8", errors="replace")
     return None

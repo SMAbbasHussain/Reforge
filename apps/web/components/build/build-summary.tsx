@@ -16,7 +16,11 @@ import {
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { formatProjectDate } from "@/lib/project-presentation";
-import { completedStages, stageLabel } from "./build-presentation";
+import {
+  BUILD_STAGES,
+  completedStages,
+  stageLabel,
+} from "./build-presentation";
 import { DownloadButton } from "./download-button";
 import type { BuildTimelineState } from "./use-build-timeline";
 
@@ -25,6 +29,7 @@ export function BuildSummary({ state }: { state: BuildTimelineState }) {
   const reducedMotion = useReducedMotion();
   const dialog = useRef<HTMLDialogElement>(null);
   const done = completedStages(build);
+  const totalStages = BUILD_STAGES.length;
   const disabled = state.busy !== null || !!state.intent || !!state.loadError;
   const complete = build.status === "completed";
   const failed = build.status === "failed";
@@ -83,13 +88,13 @@ export function BuildSummary({ state }: { state: BuildTimelineState }) {
             role="progressbar"
             aria-label="Build stages completed"
             aria-valuemin={0}
-            aria-valuemax={16}
+            aria-valuemax={totalStages}
             aria-valuenow={done}
-            aria-valuetext={`${done} of 16 stages complete`}
+            aria-valuetext={`${done} of ${totalStages} stages complete`}
           >
             <motion.div
               initial={false}
-              animate={{ width: `${(done / 16) * 100}%` }}
+              animate={{ width: `${(done / totalStages) * 100}%` }}
               transition={{
                 duration: reducedMotion ? 0 : 0.4,
                 ease: "easeOut",
@@ -97,8 +102,10 @@ export function BuildSummary({ state }: { state: BuildTimelineState }) {
             />
           </div>
           <div className="coven-build-progress-label">
-            <span>{done} of 16 stages complete</span>
-            <span>{Math.round((done / 16) * 100)}%</span>
+            <span>
+              {done} of {totalStages} stages complete
+            </span>
+            <span>{Math.round((done / totalStages) * 100)}%</span>
           </div>
           {state.intent && (
             <p className="coven-control-pending" role="status">

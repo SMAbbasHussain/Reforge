@@ -61,6 +61,8 @@ class BuildStage(StrEnum):
     INTEGRATION_VALIDATION = "integration_validation"
     SECURITY_VALIDATION = "security_validation"
     END_TO_END_VALIDATION = "end_to_end_validation"
+    PRODUCT_VERIFICATION = "product_verification"
+    CODEBASE_CLEANUP = "codebase_cleanup"
     ARTIFACT_PACKAGING = "artifact_packaging"
 
 
@@ -80,6 +82,8 @@ STAGE_ORDER: list[BuildStage] = [
     BuildStage.INTEGRATION_VALIDATION,
     BuildStage.SECURITY_VALIDATION,
     BuildStage.END_TO_END_VALIDATION,
+    BuildStage.PRODUCT_VERIFICATION,
+    BuildStage.CODEBASE_CLEANUP,
     BuildStage.ARTIFACT_PACKAGING,
 ]
 

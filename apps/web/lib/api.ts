@@ -189,6 +189,54 @@ export type PreviewChatResponse = {
   project_name: string;
 };
 
+export type BlueprintPresentation = {
+  project_title?: string;
+  project_summary?: string;
+  review_heading?: string;
+  review_subheading?: string;
+  overview_heading?: string;
+  requirements_heading?: string;
+  requirements_subheading?: string;
+  modules_heading?: string;
+  modules_subheading?: string;
+  questions_heading?: string;
+  risks_heading?: string;
+};
+
+export type ProductVerificationReport = {
+  satisfied: boolean;
+  alignment_score: number;
+  summary: string;
+  requirements_checked: {
+    id: string;
+    statement: string;
+    satisfied: boolean;
+    evidence?: string;
+    gap?: string;
+  }[];
+  modules_checked: {
+    id: string;
+    name: string;
+    represented: boolean;
+    evidence?: string;
+  }[];
+  missing_features: string[];
+  mismatches: string[];
+  auto_repaired: boolean;
+  repair_summary?: string | null;
+};
+
+export type CleanupReport = {
+  removed_files: string[];
+  removed_modules: string[];
+  pruned_references: { file: string; reference: string; reason: string }[];
+  removed_shims: string[];
+  removed_directories: string[];
+  removed_file_count: number;
+  pruned_reference_count: number;
+  summary: string;
+};
+
 export type ReviewFinding = {
   severity: "info" | "low" | "medium" | "high" | "critical";
   category: string;
@@ -355,16 +403,24 @@ export const api = {
       method: "POST",
       body: { decision, comment },
     }),
-  discover: (blueprintId: string) =>
+  discover: (blueprintId: string, repositoryUrls?: string[]) =>
     request<DiscoveryResult>(`/api/blueprints/${blueprintId}/discovery`, {
       method: "POST",
-      body: {},
+      body: repositoryUrls?.length ? { repository_urls: repositoryUrls } : {},
     }),
 
-  startPlanning: (projectId: string, idea: string) =>
+  startPlanning: (
+    projectId: string,
+    idea: string,
+    repositoryUrls?: string[],
+  ) =>
     request<PlanningResult>(`/api/projects/${projectId}/planning/start`, {
       method: "POST",
-      body: { idea, constraints: {} },
+      body: {
+        idea,
+        constraints: {},
+        repository_urls: repositoryUrls ?? [],
+      },
     }),
 
   listCandidates: (projectId: string, moduleId?: string) =>

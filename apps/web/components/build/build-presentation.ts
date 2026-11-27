@@ -77,6 +77,18 @@ export const BUILD_STAGES = [
     description: "Run the configured application flow checks.",
   },
   {
+    key: "product_verification",
+    label: "Verify against requirements",
+    description:
+      "Compare the built product and modules against your requirements, auto-correcting mismatches.",
+  },
+  {
+    key: "codebase_cleanup",
+    label: "Clean up unused code",
+    description:
+      "Remove unused files, temporary patches, dead imports, and stale references before packaging.",
+  },
+  {
     key: "artifact_packaging",
     label: "Package application",
     description: "Prepare the source, manifest, and application artifacts.",

@@ -93,7 +93,7 @@ def classify_failure(result: SandboxResult) -> str:
 def scan_for_secrets(root: Path) -> list[str]:
     findings: list[str] = []
     for path in root.rglob("*"):
-        if not path.is_file() or ".git" in path.parts:
+        if not path.is_file() or {".git", "node_modules"} & set(path.parts):
             continue
         try:
             text = path.read_text(encoding="utf-8", errors="ignore")
@@ -103,6 +103,25 @@ def scan_for_secrets(root: Path) -> list[str]:
             if pattern.search(text):
                 findings.append(path.relative_to(root).as_posix())
     return sorted(set(findings))
+
+
+def redact_secrets(root: Path) -> list[str]:
+    """Redact hardcoded secret literals (often example URLs/keys in upstream repos) in-place."""
+    redacted_files: list[str] = []
+    for path in sorted(root.rglob("*")):
+        if not path.is_file() or {".git", "node_modules"} & set(path.parts):
+            continue
+        try:
+            original = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        updated = original
+        for pattern in SECRET_PATTERNS:
+            updated = pattern.sub("REDACTED_SECRET", updated)
+        if updated != original:
+            path.write_text(updated, encoding="utf-8")
+            redacted_files.append(path.relative_to(root).as_posix())
+    return redacted_files
 
 
 async def run_sandbox_check(

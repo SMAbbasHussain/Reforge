@@ -169,15 +169,23 @@ async def test_full_system_lifecycle_auth_planning_discovery_build_export_and_ss
     assert b_run.status_code == 200, b_run.text
     finished = b_run.json()
     assert finished["status"] == "completed"
-    assert len(finished["stages"]) == 16
+    assert len(finished["stages"]) == 18
 
-    # 11. Inspect build artifacts: manifest, review-report, source-listing, application-archive
+    # 11. Inspect build artifacts: manifest, review-report, product-verification, cleanup, listing, archive
     artifacts = (await client.get(f"/api/builds/{build_id}/artifacts")).json()
     by_kind = {item["kind"]: item for item in artifacts}
     assert "build-manifest" in by_kind
     assert "review-report" in by_kind
+    assert "product-verification" in by_kind
+    assert "codebase-cleanup" in by_kind
     assert "source-listing" in by_kind
     assert "application-archive" in by_kind
+
+    pv_res = await client.get(f"/api/artifacts/{by_kind['product-verification']['id']}/content")
+    assert pv_res.status_code == 200
+    pv = pv_res.json()
+    assert pv["satisfied"] is True
+    assert pv["alignment_score"] >= 0.5
 
     review_res = await client.get(f"/api/artifacts/{by_kind['review-report']['id']}/content")
     assert review_res.status_code == 200
