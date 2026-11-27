@@ -173,12 +173,12 @@ def _build_messaging_app_html(
       --border: #334155;
       --text: #f8fafc;
       --muted: #94a3b8;
-      --accent: #6366f1;
+      --accent: #5b5ee6;
       --accent-hover: #4f46e5;
       --mine: #4f46e5;
       --theirs: #1e293b;
       --ok: #10b981;
-      --danger: #ef4444;
+      --danger: #dc2626;
     }}
     * {{ box-sizing: border-box; }}
     body {{

@@ -133,6 +133,27 @@ async def test_build_cancel_is_recorded(client: AsyncClient, session):
     assert detail.json()["status"] == "cancelled"
 
 
+async def test_cancel_paused_build_finishes_without_a_worker(client: AsyncClient, session):
+    project, _ = await prepared(client)
+    build_row = await start(client, project["id"])
+    row = await session.get(Build, build_row["id"])
+    row.pause_requested = True
+    await session.commit()
+    paused = await client.post(f"/api/builds/{row.id}/run")
+    assert paused.json()["status"] == BuildStatus.PAUSED.value
+
+    cancelled = await client.post(f"/api/builds/{row.id}/cancel")
+    assert cancelled.status_code == 200
+    assert cancelled.json()["status"] == BuildStatus.CANCELLED.value
+    assert cancelled.json()["completed_at"] is not None
+    assert cancelled.json()["failure_summary"] == "cancelled while paused"
+    assert (await client.get(f"/api/projects/{project['id']}")).json()["status"] == "cancelled"
+    # The inactive build no longer blocks another build of the approved plan.
+    replacement = await start(client, project["id"])
+    assert replacement["id"] != row.id
+    assert replacement["status"] == BuildStatus.PENDING.value
+
+
 async def test_validation_failure_retries_are_bounded(client: AsyncClient, session):
     project, _ = await prepared(client)
     sandbox = get_sandbox()

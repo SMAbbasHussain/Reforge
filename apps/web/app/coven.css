@@ -1,0 +1,1310 @@
+/* Approved Midnight Coven identity. Scoped while pages migrate individually. */
+.coven-workspace {
+  --coven-bg: #17131d;
+  --coven-surface: #211b28;
+  --coven-surface-raised: #28212f;
+  --coven-ink: #f0e8dc;
+  --coven-muted: #bab0c3;
+  --coven-accent: #ffb07c;
+  --coven-accent-ink: #2b180c;
+  --coven-line: #3c3244;
+  min-height: 100vh;
+  background: var(--coven-bg);
+  color: var(--coven-ink);
+  font:
+    14px/1.65 "Manrope Variable",
+    sans-serif;
+  color-scheme: dark;
+  scrollbar-color: #66516f #17131d;
+  scrollbar-width: thin;
+}
+.coven-workspace *,
+.coven-workspace *::before,
+.coven-workspace *::after {
+  box-sizing: border-box;
+}
+.coven-workspace button,
+.coven-workspace input,
+.coven-workspace textarea {
+  font: inherit;
+  caret-color: var(--coven-accent);
+}
+.coven-workspace button,
+.coven-workspace a,
+.coven-workspace summary {
+  -webkit-tap-highlight-color: transparent;
+}
+.coven-workspace button {
+  cursor: pointer;
+}
+.coven-workspace button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+.coven-workspace a {
+  color: inherit;
+  text-decoration: none;
+}
+.coven-workspace a.coven-button {
+  color: var(--coven-accent-ink);
+}
+.coven-workspace :focus-visible {
+  outline: 2px solid var(--coven-accent);
+  outline-offset: 5px;
+}
+.coven-workspace ::selection {
+  background: #ffb07c;
+  color: #2b180c;
+}
+.coven-workspace h2,
+.coven-workspace h3 {
+  font-weight: 650;
+  line-height: 1.3;
+}
+.coven-skip-link {
+  position: fixed;
+  top: 12px;
+  left: 16px;
+  z-index: 100;
+  padding: 10px 18px;
+  background: var(--coven-accent);
+  color: var(--coven-accent-ink) !important;
+  transform: translateY(-160%);
+}
+.coven-skip-link:focus {
+  transform: none;
+}
+.coven-header {
+  border-bottom: 1px solid var(--coven-line);
+  background: #120f17;
+}
+.coven-header-inner {
+  max-width: 1500px;
+  min-height: 83px;
+  padding: 0 48px;
+  margin: auto;
+  display: flex;
+  align-items: center;
+  gap: 54px;
+}
+.coven-logo {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  flex-shrink: 0;
+  font:
+    600 28px/1 "Outfit Variable",
+    sans-serif;
+  letter-spacing: -1.2px;
+}
+.coven-logo-mark {
+  width: 39px;
+  height: 39px;
+  border: 1px solid #6a4c3e;
+  border-radius: 12px;
+  color: var(--coven-accent);
+  display: grid;
+  place-items: center;
+  background: #2c211e;
+}
+.coven-logo-period {
+  color: var(--coven-accent);
+}
+.coven-navigation {
+  display: flex;
+  gap: 25px;
+  align-self: stretch;
+  align-items: stretch;
+}
+.coven-navigation a,
+.coven-navigation button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 3px;
+  background: none;
+  border: 0;
+  color: var(--coven-muted);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.coven-navigation .is-current {
+  color: var(--coven-accent);
+}
+.coven-navigation .is-current::after {
+  position: absolute;
+  height: 2px;
+  background: var(--coven-accent);
+  bottom: -1px;
+  left: 0;
+  right: 0;
+  content: "";
+}
+.coven-navigation a:hover,
+.coven-navigation button:hover {
+  color: var(--coven-ink);
+}
+.coven-header-tools {
+  display: flex;
+  align-items: center;
+  gap: 23px;
+  margin-left: auto;
+}
+.coven-header details {
+  position: relative;
+}
+.coven-header summary {
+  list-style: none;
+  cursor: pointer;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--coven-muted);
+}
+.coven-header summary::-webkit-details-marker {
+  display: none;
+}
+.coven-help summary {
+  width: 44px;
+  justify-content: center;
+}
+.coven-header summary:hover {
+  color: var(--coven-ink);
+}
+.coven-account-name {
+  font-size: 12px;
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.coven-avatar {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border: 1px solid #57435e;
+  border-radius: 50%;
+  background: #34273d;
+  color: #e2cce9;
+  font-size: 11px;
+  font-weight: 700;
+}
+.coven-popover {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 14px);
+  z-index: 20;
+  width: 300px;
+  padding: 23px;
+  border: 1px solid #63536f;
+  background: var(--coven-surface);
+  border-radius: 13px;
+  box-shadow: 0 16px 50px #0006;
+  font-size: 13px;
+}
+.coven-popover h2 {
+  font-size: 16px;
+  margin: 0 0 16px;
+}
+.coven-popover ol {
+  list-style: decimal;
+  padding-left: 18px;
+  color: var(--coven-muted);
+}
+.coven-popover li + li {
+  margin-top: 9px;
+}
+.coven-popover > p:last-child {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  color: var(--coven-accent);
+  margin-top: 20px;
+}
+.coven-popover > p:last-child svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+.coven-popover strong {
+  overflow-wrap: anywhere;
+}
+.coven-account-email {
+  color: var(--coven-muted);
+  overflow-wrap: anywhere;
+  margin: 4px 0 18px;
+}
+.coven-popover button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  background: var(--coven-surface-raised);
+  border: 1px solid var(--coven-line);
+  padding: 10px 12px;
+  border-radius: 7px;
+  color: var(--coven-ink);
+}
+.coven-popover button:hover {
+  border-color: var(--coven-accent);
+}
+.coven-main {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 44px 48px 0;
+}
+.coven-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 330px;
+  align-items: center;
+  gap: 32px;
+  padding-bottom: 43px;
+  margin-bottom: 35px;
+  border-bottom: 1px solid var(--coven-line);
+}
+.coven-greeting {
+  color: var(--coven-muted);
+  font-size: 12px;
+  margin-bottom: 19px;
+}
+.coven-greeting > span {
+  color: var(--coven-accent);
+  margin: 0 7px;
+}
+.coven-hero h1 {
+  font:
+    600 clamp(48px, 5.3vw, 74px)/0.99 "Cormorant Garamond",
+    serif;
+  letter-spacing: -1.6px;
+  margin: 0 0 20px;
+}
+.coven-hero h1 em {
+  color: var(--coven-accent);
+  font-weight: 600;
+}
+.coven-hero-description {
+  color: var(--coven-muted);
+  margin: 0 0 24px;
+  font-size: 14px;
+  line-height: 1.8;
+}
+.coven-button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 11px 18px;
+  border: 1px solid var(--coven-accent);
+  border-radius: 8px;
+  color: var(--coven-accent-ink);
+  background: var(--coven-accent);
+  font-size: 13px !important;
+  font-weight: 750 !important;
+  transition:
+    background 0.16s,
+    transform 0.16s;
+}
+.coven-button:hover:not(:disabled) {
+  background: #ffc49d;
+  transform: translateY(-1px);
+}
+.coven-footnote {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--coven-muted);
+  font-size: 11px;
+  margin-top: 15px;
+}
+.coven-footnote svg {
+  color: #c0b3ca;
+  flex-shrink: 0;
+}
+.coven-art {
+  display: flex;
+  justify-content: center;
+  padding: 0 10px;
+}
+.coven-art-arch {
+  position: relative;
+  width: 248px;
+  height: 298px;
+  border: 1px solid #564152;
+  border-radius: 145px 145px 12px 12px;
+  background: #241c29;
+  overflow: hidden;
+}
+.coven-art-moon {
+  position: absolute;
+  top: 42px;
+  left: 87px;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: #edb98b;
+}
+.coven-art-moon::after {
+  content: "";
+  position: absolute;
+  width: 61px;
+  height: 61px;
+  background: #241c29;
+  border-radius: 50%;
+  left: -6px;
+  top: -9px;
+}
+.coven-art-orbit {
+  position: absolute;
+  width: 194px;
+  height: 194px;
+  border: 1px solid #694d57;
+  border-radius: 50%;
+  top: 59px;
+  left: 26px;
+}
+.coven-art-orbit::after {
+  content: "";
+  position: absolute;
+  inset: 21px;
+  border: 1px solid #4c394a;
+  border-radius: 50%;
+}
+.coven-art-orbit span {
+  width: 7px;
+  height: 7px;
+  background: #c69275;
+  border-radius: 50%;
+  position: absolute;
+  top: 28px;
+  left: 28px;
+}
+.coven-art-orbit span + span {
+  top: auto;
+  left: auto;
+  bottom: 28px;
+  right: 28px;
+  width: 5px;
+  height: 5px;
+}
+.coven-art-rule {
+  position: absolute;
+  width: 1px;
+  height: 85px;
+  background: #735258;
+  top: 119px;
+  left: 123px;
+}
+.coven-art-ghost {
+  position: absolute;
+  width: 49px;
+  height: 49px;
+  top: 174px;
+  left: 99px;
+  color: #c2accb;
+}
+.coven-art-spark {
+  position: absolute;
+  width: 15px;
+  color: #c69275;
+}
+.coven-art-spark.first {
+  top: 128px;
+  left: 48px;
+}
+.coven-art-spark.second {
+  top: 154px;
+  right: 42px;
+  width: 11px;
+}
+.coven-art-caption {
+  position: absolute;
+  left: 0;
+  bottom: 20px;
+  width: 100%;
+  text-align: center;
+  color: #c0acb8;
+  font-size: 10px;
+  letter-spacing: 2.5px;
+  text-transform: uppercase;
+}
+.coven-workspace-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  gap: 36px;
+}
+.coven-section-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  align-items: center;
+  margin-bottom: 22px;
+}
+.coven-section-heading h2 {
+  font-size: 21px;
+  letter-spacing: -0.5px;
+  margin: 0;
+}
+.coven-section-heading p {
+  color: var(--coven-muted);
+  font-size: 12px;
+  margin-top: 6px;
+}
+.coven-count {
+  display: inline-grid;
+  vertical-align: middle;
+  place-items: center;
+  min-width: 23px;
+  height: 23px;
+  margin-left: 7px;
+  padding: 0 6px;
+  background: #302635;
+  color: #d7c6df;
+  border-radius: 6px;
+  font:
+    600 11px/1 "Manrope Variable",
+    sans-serif;
+}
+.coven-text-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  border: 0;
+  background: transparent;
+  color: var(--coven-accent);
+  font-size: 12px !important;
+  font-weight: 650 !important;
+}
+.coven-text-button:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.coven-icon-button {
+  min-width: 40px;
+  min-height: 40px;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid var(--coven-line);
+  background: transparent;
+  color: var(--coven-muted);
+  border-radius: 7px;
+}
+.coven-icon-button:hover {
+  color: var(--coven-ink);
+  border-color: #766180;
+}
+.coven-project-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 14px;
+  border-bottom: 1px solid var(--coven-line);
+  padding-bottom: 16px;
+  margin-bottom: 16px;
+}
+.coven-filter-tabs {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+.coven-filter-tabs button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 7px 10px;
+  color: var(--coven-muted);
+  border: 1px solid transparent;
+  background: none;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.coven-filter-tabs button[aria-pressed="true"] {
+  border-color: #57403c;
+  background: #33251f;
+  color: var(--coven-accent);
+}
+.coven-filter-tabs button:hover {
+  color: var(--coven-ink);
+}
+.coven-filter-tabs button span {
+  padding: 0 5px;
+  border-radius: 4px;
+  background: #332b3b;
+  font-size: 10px;
+}
+.coven-project-tools {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.coven-search {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  padding: 0 10px;
+  width: 192px;
+  min-height: 38px;
+  border: 1px solid var(--coven-line);
+  border-radius: 7px;
+  background: #19141f;
+  color: var(--coven-muted);
+}
+.coven-search:focus-within {
+  border-color: var(--coven-accent);
+}
+.coven-search > svg {
+  flex-shrink: 0;
+}
+.coven-search input {
+  border: none;
+  background: none;
+  min-width: 0;
+  width: 100%;
+  color: var(--coven-ink);
+  font-size: 12px;
+  outline: none;
+}
+.coven-workspace input::placeholder,
+.coven-workspace textarea::placeholder {
+  color: #a397ad;
+  opacity: 1;
+}
+.coven-search button {
+  display: grid;
+  place-items: center;
+  background: none;
+  color: var(--coven-muted);
+  border: none;
+  min-width: 24px;
+  height: 30px;
+}
+.coven-view-switch {
+  display: flex;
+  gap: 2px;
+  border: 1px solid var(--coven-line);
+  padding: 2px;
+  border-radius: 7px;
+}
+.coven-view-switch button {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--coven-muted);
+}
+.coven-view-switch button[aria-pressed="true"] {
+  background: #3b2e42;
+  color: var(--coven-ink);
+}
+.coven-result-count {
+  color: var(--coven-muted);
+  font-size: 11px;
+  margin: 0 0 13px;
+}
+.coven-project-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 17px;
+}
+.coven-project-card {
+  overflow: hidden;
+  min-width: 0;
+  border: 1px solid var(--coven-line);
+  border-radius: 11px;
+  background: var(--coven-surface);
+  transition:
+    border-color 0.18s,
+    transform 0.18s;
+}
+.coven-project-card:hover {
+  border-color: #a3816a;
+  transform: translateY(-3px);
+}
+.coven-project-cover {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 104px;
+  overflow: hidden;
+  background: #30213e;
+  color: #d2a6ea;
+  border-bottom: 1px solid var(--coven-line);
+}
+.cover-sage .coven-project-cover {
+  background: #21362e;
+  color: #a8ccb0;
+}
+.cover-ember .coven-project-cover {
+  background: #3e2d28;
+  color: #e5b090;
+}
+.coven-project-cover > svg {
+  position: relative;
+  z-index: 1;
+}
+.coven-cover-lines {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  gap: 43px;
+  transform: rotate(-25deg);
+  opacity: 0.15;
+}
+.coven-cover-lines i {
+  width: 1px;
+  height: 250px;
+  background: currentColor;
+  transform: translateY(-60px);
+}
+.coven-project-content {
+  padding: 19px 18px 15px;
+}
+.coven-project-title {
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+.coven-project-title h3 {
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.coven-project-title > svg {
+  color: var(--coven-muted);
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.coven-project-content > p {
+  margin: 10px 0 15px;
+  color: var(--coven-muted);
+  font-size: 12px;
+  min-height: 40px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.coven-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border: 1px solid #4d4057;
+  border-radius: 5px;
+  background: #302738;
+  color: #d2c4dc;
+  font-size: 10px;
+  font-weight: 600;
+}
+.coven-status > span {
+  height: 5px;
+  width: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.coven-status.success {
+  color: #a5d4b1;
+  background: #23372b;
+  border-color: #365340;
+}
+.coven-status.warning {
+  color: #f6c789;
+  background: #3b2e21;
+  border-color: #5c442b;
+}
+.coven-status.error {
+  color: #ffb5b2;
+  background: #3e232a;
+  border-color: #69424b;
+}
+.coven-status.accent {
+  color: var(--coven-accent);
+  background: #33251f;
+  border-color: #5b4132;
+}
+.coven-project-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+  margin-top: 19px;
+  padding-top: 12px;
+  border-top: 1px solid var(--coven-line);
+  font-size: 10px;
+  color: var(--coven-muted);
+}
+.coven-project-footer > span {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  color: var(--coven-accent);
+}
+.coven-project-grid.as-list {
+  grid-template-columns: 1fr;
+}
+.as-list .coven-project-card {
+  display: grid;
+  grid-template-columns: 100px minmax(0, 1fr);
+}
+.as-list .coven-project-cover {
+  height: 100%;
+  border-bottom: none;
+  border-right: 1px solid var(--coven-line);
+}
+.as-list .coven-project-content > p {
+  min-height: auto;
+  margin: 8px 0 12px;
+}
+.coven-workspace-aside {
+  padding-left: 26px;
+  border-left: 1px solid var(--coven-line);
+}
+.coven-recent h2 {
+  font-size: 17px;
+  margin: 0 0 21px;
+}
+.coven-recent ol {
+  display: grid;
+  gap: 23px;
+}
+.coven-recent li {
+  display: flex;
+  gap: 11px;
+  align-items: flex-start;
+}
+.coven-activity-dot {
+  width: 6px;
+  height: 6px;
+  margin-top: 8px;
+  border-radius: 50%;
+  background: #c1accc;
+  flex-shrink: 0;
+}
+.coven-activity-dot.success {
+  background: #a5d4b1;
+}
+.coven-activity-dot.warning {
+  background: #f6c789;
+}
+.coven-activity-dot.error {
+  background: #ffb5b2;
+}
+.coven-activity-dot.accent {
+  background: var(--coven-accent);
+}
+.coven-recent li > div {
+  min-width: 0;
+}
+.coven-recent a {
+  display: inline;
+  font-size: 12px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.coven-recent a svg {
+  display: inline;
+  margin-left: 5px;
+  color: var(--coven-muted);
+}
+.coven-recent a:hover {
+  color: var(--coven-accent);
+}
+.coven-recent li p {
+  color: var(--coven-muted);
+  font-size: 11px;
+  margin-top: 3px;
+}
+.coven-recent time {
+  display: block;
+  color: #ac9cb6;
+  font-size: 10px;
+  margin-top: 5px;
+}
+.coven-aside-note {
+  color: var(--coven-muted);
+  font-size: 12px;
+}
+.coven-workflow {
+  margin-top: 30px;
+  padding: 23px 18px 18px;
+  border: 1px solid #4c3a48;
+  border-radius: 10px;
+  background: #251e29;
+}
+.coven-workflow > svg {
+  color: var(--coven-accent);
+  margin-bottom: 13px;
+}
+.coven-workflow h2 {
+  font-size: 15px;
+}
+.coven-workflow > p {
+  font-size: 11px;
+  color: var(--coven-muted);
+  margin: 10px 0 20px;
+}
+.coven-workflow ol {
+  display: grid;
+  gap: 15px;
+}
+.coven-workflow li {
+  display: flex;
+  gap: 11px;
+}
+.coven-workflow li > span {
+  color: #d6b4a1;
+  font-size: 10px;
+  margin-top: 2px;
+}
+.coven-workflow strong {
+  font-size: 11px;
+  font-weight: 650;
+}
+.coven-workflow li p {
+  color: var(--coven-muted);
+  font-size: 10px;
+  margin-top: 3px;
+}
+.coven-create {
+  border: 1px solid #72513e;
+  background: var(--coven-surface);
+  border-radius: 12px;
+  padding: 26px;
+  margin-bottom: 35px;
+  scroll-margin: 20px;
+}
+.coven-form-fields {
+  display: grid;
+  grid-template-columns: 1fr 1.5fr;
+  gap: 22px;
+}
+.coven-form-fields label {
+  display: block;
+  font-size: 12px;
+  font-weight: 650;
+}
+.coven-form-fields label > span {
+  color: var(--coven-muted);
+  font-weight: 400;
+  font-size: 10px;
+  margin-left: 6px;
+}
+.coven-form-fields input,
+.coven-form-fields textarea {
+  display: block;
+  width: 100%;
+  min-height: 46px;
+  margin-top: 9px;
+  padding: 11px 13px;
+  border: 1px solid #695a74;
+  border-radius: 7px;
+  background: #19141f;
+  color: var(--coven-ink);
+  font-size: 13px;
+}
+.coven-form-fields textarea {
+  resize: vertical;
+}
+.coven-form-fields [aria-invalid="true"] {
+  border-color: #ffb5b2;
+}
+.coven-form-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 18px;
+  margin-top: 22px;
+}
+.coven-form-footer p {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--coven-muted);
+  font-size: 11px;
+}
+.coven-field-error {
+  color: #ffb5b2;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 14px;
+  font-size: 13px;
+}
+.coven-alert {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #ffcecb;
+  background: #3e232a;
+  border: 1px solid #79515a;
+  padding: 13px 16px;
+  border-radius: 8px;
+  margin-bottom: 20px;
+  font-size: 13px;
+}
+.coven-alert > svg {
+  flex-shrink: 0;
+}
+.coven-alert p {
+  flex: 1;
+}
+.coven-alert button {
+  flex-shrink: 0;
+}
+.coven-empty {
+  padding: 42px 24px;
+  border: 1px dashed #55445f;
+  border-radius: 11px;
+  text-align: center;
+  background: #1c1722;
+}
+.coven-empty > svg {
+  color: var(--coven-accent);
+  margin: 0 auto 17px;
+}
+.coven-empty h3 {
+  font-size: 20px;
+  margin-bottom: 11px;
+}
+.coven-empty > p {
+  color: var(--coven-muted);
+  max-width: 370px;
+  margin: 0 auto 17px;
+  font-size: 13px;
+}
+.coven-first-project h3 {
+  font:
+    600 34px/1.2 "Cormorant Garamond",
+    serif;
+  margin-top: 10px;
+}
+.coven-loading > p {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  margin: 18px 0;
+  color: var(--coven-muted);
+}
+.coven-skeleton {
+  height: 285px;
+  background: #241d2c;
+  border: 1px solid var(--coven-line);
+  border-radius: 11px;
+}
+.coven-notice {
+  min-height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #a5d4b1;
+  font-size: 12px;
+  margin-top: 20px;
+}
+.coven-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  border-top: 1px solid var(--coven-line);
+  margin-top: 25px;
+  padding: 20px 0 25px;
+  font-size: 10px;
+  color: #b4a7be;
+}
+.coven-spin {
+  animation: coven-spin 1s linear infinite;
+}
+@keyframes coven-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (min-width: 1500px) {
+  .coven-main {
+    padding-top: 55px;
+  }
+  .coven-hero {
+    padding-bottom: 50px;
+  }
+}
+@media (max-width: 1150px) {
+  .coven-workspace-content {
+    grid-template-columns: minmax(0, 1fr) 230px;
+    gap: 25px;
+  }
+  .coven-workspace-aside {
+    padding-left: 20px;
+  }
+  .coven-project-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .coven-search {
+    flex: 1;
+  }
+}
+@media (max-width: 950px) {
+  .coven-header-inner {
+    padding: 0 30px;
+    gap: 30px;
+  }
+  .coven-main {
+    padding: 35px 30px 0;
+  }
+  .coven-hero {
+    grid-template-columns: minmax(0, 1fr) 235px;
+    gap: 15px;
+  }
+  .coven-art-arch {
+    transform: scale(0.88);
+  }
+  .coven-workspace-content {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .coven-workspace-aside {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 35px;
+    padding: 30px 0 0;
+    border-left: 0;
+    border-top: 1px solid var(--coven-line);
+  }
+  .coven-workflow {
+    margin-top: 0;
+  }
+  .coven-project-toolbar {
+    flex-direction: row;
+  }
+  .coven-search {
+    flex: none;
+  }
+  .coven-account-name {
+    display: none;
+  }
+}
+@media (max-width: 650px) {
+  .coven-header-inner {
+    padding: 15px 22px 0;
+    min-height: 111px;
+    gap: 0;
+    flex-wrap: wrap;
+  }
+  .coven-logo {
+    font-size: 25px;
+  }
+  .coven-logo-mark {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+  }
+  .coven-header-tools {
+    gap: 9px;
+  }
+  .coven-header summary {
+    min-height: 40px;
+  }
+  .coven-account summary {
+    gap: 6px;
+  }
+  .coven-navigation {
+    order: 3;
+    width: 100%;
+    height: 46px;
+    margin-top: 7px;
+    gap: 25px;
+  }
+  .coven-navigation a,
+  .coven-navigation button {
+    font-size: 12px;
+  }
+  .coven-popover {
+    width: min(300px, calc(100vw - 44px));
+  }
+  .coven-help .coven-popover {
+    right: -80px;
+  }
+  .coven-main {
+    padding: 30px 22px 0;
+  }
+  .coven-hero {
+    display: block;
+    position: relative;
+    padding-bottom: 30px;
+    margin-bottom: 27px;
+  }
+  .coven-hero-copy {
+    position: relative;
+    z-index: 1;
+  }
+  .coven-greeting {
+    max-width: 255px;
+    font-size: 10px;
+    margin-bottom: 22px;
+  }
+  .coven-greeting > span {
+    margin: 0 3px;
+  }
+  .coven-hero h1 {
+    font-size: clamp(44px, 10.5vw, 65px);
+    letter-spacing: -1.4px;
+  }
+  .coven-hero-description {
+    font-size: 12px;
+    max-width: 300px;
+  }
+  .coven-art {
+    position: absolute;
+    right: -5px;
+    top: -8px;
+    width: 80px;
+    height: 95px;
+    opacity: 0.5;
+    padding: 0;
+    pointer-events: none;
+    overflow: hidden;
+  }
+  .coven-art-arch {
+    transform: scale(0.3);
+    transform-origin: top center;
+    flex-shrink: 0;
+  }
+  .coven-footnote {
+    max-width: 285px;
+    align-items: flex-start;
+    font-size: 10px;
+    line-height: 1.6;
+  }
+  .coven-footnote svg {
+    margin-top: 2px;
+  }
+  .coven-section-heading {
+    margin-bottom: 17px;
+  }
+  .coven-section-heading h2 {
+    font-size: 20px;
+  }
+  .coven-section-heading p {
+    font-size: 11px;
+  }
+  .coven-project-toolbar {
+    flex-direction: column;
+    gap: 12px;
+  }
+  .coven-project-tools {
+    width: 100%;
+  }
+  .coven-search {
+    flex: 1;
+    min-width: 0;
+  }
+  .coven-filter-tabs {
+    justify-content: flex-start;
+  }
+  .coven-filter-tabs button {
+    padding-left: 9px;
+    padding-right: 9px;
+  }
+  .coven-project-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+  .coven-project-cover {
+    height: 112px;
+  }
+  .coven-project-content {
+    padding: 20px;
+  }
+  .coven-project-title h3 {
+    font-size: 16px;
+  }
+  .coven-project-content > p {
+    font-size: 12px;
+  }
+  .coven-project-footer {
+    font-size: 10px;
+  }
+  .as-list .coven-project-card {
+    grid-template-columns: 56px minmax(0, 1fr);
+  }
+  .as-list .coven-project-cover > svg {
+    width: 23px;
+  }
+  .as-list .coven-project-content {
+    padding: 16px;
+  }
+  .coven-workspace-aside {
+    grid-template-columns: 1fr;
+    gap: 30px;
+  }
+  .coven-workflow {
+    padding: 23px;
+  }
+  .coven-workflow ol {
+    gap: 18px;
+  }
+  .coven-workflow strong {
+    font-size: 12px;
+  }
+  .coven-workflow li p {
+    font-size: 11px;
+  }
+  .coven-create {
+    padding: 21px 17px;
+  }
+  .coven-form-fields {
+    grid-template-columns: 1fr;
+    gap: 19px;
+  }
+  .coven-form-footer {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .coven-form-footer .coven-button {
+    width: 100%;
+  }
+  .coven-form-footer p {
+    font-size: 10px;
+  }
+  .coven-alert {
+    flex-wrap: wrap;
+  }
+  .coven-alert p {
+    min-width: 70%;
+  }
+  .coven-empty {
+    padding: 32px 18px;
+  }
+  .coven-first-project h3 {
+    font-size: 30px;
+  }
+  .coven-footer {
+    flex-direction: column;
+    gap: 6px;
+    font-size: 9px;
+    margin-top: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .coven-workspace *,
+  .coven-workspace *::before,
+  .coven-workspace *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+  .coven-project-card:hover,
+  .coven-button:hover:not(:disabled) {
+    transform: none;
+  }
+}

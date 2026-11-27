@@ -1,0 +1,396 @@
+/* Public account and recovery surfaces inherit Midnight Coven. */
+.coven-public-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 26px 48px;
+  min-height: 94px;
+}
+.coven-public-header nav a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  font-size: 12px;
+  color: var(--coven-muted);
+}
+.coven-public-header nav a:hover {
+  color: var(--coven-accent);
+}
+.coven-auth-layout {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 24px 48px 38px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 80px;
+  align-items: center;
+  min-height: calc(100svh - 164px);
+}
+.coven-auth-story {
+  text-align: center;
+  padding: 8px 0 18px;
+}
+.coven-auth-story .coven-art {
+  position: static;
+  width: auto;
+  height: auto;
+  opacity: 1;
+  padding: 0;
+  overflow: visible;
+  margin: 0 0 24px;
+}
+.coven-auth-story .coven-art-arch {
+  transform: none;
+}
+.coven-auth-story h2 {
+  font:
+    600 clamp(40px, 4.1vw, 58px)/1.07 "Cormorant Garamond",
+    serif;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+  max-width: 13ch;
+  margin: 0 auto;
+}
+.coven-auth-story h2 em {
+  color: var(--coven-accent);
+}
+.coven-auth-story > p {
+  color: var(--coven-muted);
+  margin-top: 18px;
+  font-size: 13px;
+  line-height: 1.8;
+}
+.coven-auth-story ul {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+  margin-top: 22px;
+  color: var(--coven-muted);
+  font-size: 12px;
+}
+.coven-auth-story li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.coven-auth-story li svg {
+  color: #a5d4b1;
+}
+.coven-auth-form-panel {
+  width: 100%;
+  max-width: 460px;
+  justify-self: center;
+  padding: 36px;
+  border: 1px solid var(--coven-line);
+  border-radius: 12px;
+  background: var(--coven-surface);
+}
+.coven-auth-lock {
+  display: inline-flex;
+  padding: 11px;
+  border-radius: 11px;
+  background: #392a2b;
+  color: var(--coven-accent);
+  margin-bottom: 20px;
+}
+.coven-account-form h1 {
+  font:
+    600 clamp(32px, 3vw, 42px)/1.1 "Cormorant Garamond",
+    serif;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.coven-auth-intro {
+  color: var(--coven-muted);
+  font-size: 13px;
+  margin-top: 10px;
+}
+.coven-account-form form {
+  margin-top: 27px;
+}
+.coven-auth-field + .coven-auth-field {
+  margin-top: 20px;
+}
+.coven-auth-field label {
+  display: block;
+  margin-bottom: 8px;
+  font-weight: 600;
+  font-size: 13px;
+}
+.coven-auth-field label > span {
+  color: var(--coven-muted);
+  font-weight: 400;
+  font-size: 12px;
+}
+.coven-auth-field input {
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  padding: 11px 13px;
+  background: #19141f;
+  border: 1px solid #66516f;
+  border-radius: 7px;
+  color: var(--coven-ink);
+  font-size: 14px;
+  outline-offset: 3px;
+}
+.coven-auth-field input::placeholder {
+  color: var(--coven-muted);
+  opacity: 1;
+}
+.coven-auth-field input[aria-invalid="true"] {
+  border-color: #ffb5b2;
+}
+.coven-auth-field input:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+.coven-auth-field input:-webkit-autofill {
+  -webkit-box-shadow: 0 0 0 1000px #19141f inset;
+  -webkit-text-fill-color: var(--coven-ink);
+  caret-color: var(--coven-accent);
+}
+.coven-auth-password {
+  position: relative;
+}
+.coven-auth-password input {
+  padding-right: 51px;
+}
+.coven-auth-password > button {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  right: 3px;
+  top: 3px;
+  width: 40px;
+  height: 40px;
+  color: var(--coven-muted);
+  border-radius: 5px;
+}
+.coven-auth-password > button:hover {
+  color: var(--coven-accent);
+}
+.coven-auth-password > button:focus-visible {
+  outline-offset: -2px;
+}
+.coven-auth-field-note {
+  color: var(--coven-muted);
+  font-size: 12px;
+  line-height: 1.6;
+  margin-top: 8px;
+}
+.coven-auth-field-error {
+  color: #ffb5b2;
+  font-size: 12px;
+  line-height: 1.6;
+  margin-top: 8px;
+}
+.coven-auth-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 13px;
+  color: #ffb5b2;
+  background: #3e232a;
+  border: 1px solid #8f5964;
+  border-radius: 7px;
+  margin-top: 20px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.coven-auth-error svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.coven-auth-submit {
+  width: 100%;
+  margin-top: 24px;
+  min-height: 46px;
+}
+.coven-auth-submit-status {
+  font-size: 12px;
+  color: #a5d4b1;
+  margin-top: 10px;
+}
+.coven-auth-submit-status:empty {
+  margin: 0;
+}
+.coven-auth-switch {
+  text-align: center;
+  color: var(--coven-muted);
+  margin-top: 23px;
+  font-size: 13px;
+}
+.coven-auth-switch a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--coven-accent);
+  font-weight: 600;
+  padding: 6px 0;
+}
+.coven-auth-switch a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.coven-auth-switch a[aria-disabled="true"] {
+  opacity: 0.6;
+  cursor: wait;
+}
+.coven-auth-account-note {
+  border-top: 1px solid var(--coven-line);
+  padding-top: 18px;
+  margin-top: 18px;
+  color: var(--coven-muted);
+  font-size: 12px;
+  text-align: center;
+}
+.coven-auth-footer {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  padding: 17px 24px 25px;
+  color: var(--coven-muted);
+  font-size: 12px;
+}
+.coven-auth-footer svg {
+  color: var(--coven-accent);
+}
+.coven-missing {
+  min-height: calc(100svh - 100px);
+  max-width: 650px;
+  margin: auto;
+  padding: 80px 25px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+.coven-missing > svg {
+  color: var(--coven-accent);
+  margin-bottom: 30px;
+}
+.coven-missing h1 {
+  font:
+    600 clamp(42px, 5vw, 60px)/1.06 "Cormorant Garamond",
+    serif;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+.coven-missing p {
+  color: var(--coven-muted);
+  margin: 22px 0 29px;
+  max-width: 50ch;
+  font-size: 14px;
+}
+.coven-missing > a + a {
+  margin-top: 14px;
+}
+.coven-missing small {
+  color: var(--coven-muted);
+  font-size: 11px;
+  margin-top: 30px;
+}
+@media (max-width: 1000px) {
+  .coven-auth-layout {
+    gap: 36px;
+    padding-left: 30px;
+    padding-right: 30px;
+  }
+  .coven-auth-form-panel {
+    padding: 28px;
+  }
+  .coven-auth-story .coven-art-arch {
+    transform: scale(0.88);
+    margin: -18px 0;
+  }
+  .coven-auth-story h2 {
+    font-size: 46px;
+  }
+}
+@media (max-width: 760px) {
+  .coven-public-header {
+    padding: 20px 22px;
+    min-height: 80px;
+  }
+  .coven-public-header .coven-logo {
+    font-size: 25px;
+  }
+  .coven-public-header .coven-logo-mark {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+  }
+  .coven-public-header nav a {
+    font-size: 11px;
+    gap: 5px;
+  }
+  .coven-auth-layout {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 20px 22px 28px;
+    gap: 38px;
+    min-height: auto;
+  }
+  .coven-auth-form-panel {
+    grid-row: 1;
+    max-width: 460px;
+    padding: 27px 24px;
+  }
+  .coven-account-form h1 {
+    font-size: 36px;
+  }
+  .coven-auth-field input {
+    font-size: 16px;
+  }
+  .coven-auth-story {
+    padding: 14px 0;
+    border-top: 1px solid var(--coven-line);
+  }
+  .coven-auth-story .coven-art {
+    display: none;
+  }
+  .coven-auth-story h2 {
+    font-size: 36px;
+    max-width: 16ch;
+    margin-top: 16px;
+  }
+  .coven-auth-story > p {
+    margin-top: 14px;
+  }
+  .coven-auth-story ul {
+    margin-top: 18px;
+  }
+  .coven-auth-footer {
+    font-size: 11px;
+    padding-top: 0;
+  }
+  .coven-missing {
+    min-height: calc(100svh - 80px);
+    padding: 60px 22px;
+  }
+}
+@media (max-width: 380px) {
+  .coven-public-header {
+    gap: 12px;
+    padding-left: 18px;
+    padding-right: 18px;
+  }
+  .coven-public-header nav a {
+    max-width: 110px;
+    line-height: 1.5;
+  }
+  .coven-auth-layout {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .coven-auth-form-panel {
+    padding: 24px 20px;
+  }
+}

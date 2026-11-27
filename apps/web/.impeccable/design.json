@@ -1,0 +1,126 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-27T00:15:18.996788+00:00",
+  "title": "Design System: Reforge — Midnight Coven",
+  "extensions": {
+    "typographyMeta": {
+      "display": {
+        "displayName": "Coven display",
+        "purpose": "Cormorant Garamond headings with ember italic emphasis."
+      },
+      "body": {
+        "displayName": "Workspace body",
+        "purpose": "Manrope text and controls."
+      },
+      "logo": {
+        "displayName": "Reforge wordmark",
+        "purpose": "Outfit Variable logo lettering."
+      }
+    },
+    "shadows": [
+      {
+        "name": "floating-panel",
+        "value": "0 16px 50px #0006",
+        "purpose": "Help and account disclosures."
+      }
+    ],
+    "motion": [
+      {
+        "name": "moon-orbit",
+        "value": "70s linear infinite",
+        "purpose": "Decorative orbit; disabled with reduced motion."
+      },
+      {
+        "name": "create-entrance",
+        "value": "0.2s",
+        "purpose": "Creation-panel entrance; disabled with reduced motion."
+      },
+      {
+        "name": "control-transition",
+        "value": "0.16s",
+        "purpose": "Primary button background and transform."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "toolbar-stack",
+        "value": "1150px"
+      },
+      {
+        "name": "guide-below",
+        "value": "950px"
+      },
+      {
+        "name": "phone",
+        "value": "650px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Main action with an observable pending state.",
+      "html": "<button class=\"ds-primary\">Create project</button>",
+      "css": ".ds-primary {\n  display: inline-flex;\n  justify-content: center;\n  align-items: center;\n  gap: 10px;\n  min-height: 44px;\n  padding: 11px 18px;\n  border: 1px solid #ffb07c;\n  border-radius: 8px;\n  color: #2b180c;\n  background: #ffb07c;\n  font-size: 13px !important;\n  font-weight: 750 !important;\n  transition:\n    background 0.16s,\n    transform 0.16s;\n}.ds-primary:hover:not(:disabled) {\n  background: #ffc49d;\n  transform: translateY(-1px);\n}.ds-primary:focus-visible {outline:2px solid #ffb07c;outline-offset:5px;}.ds-primary:disabled{opacity:.6;cursor:wait;}"
+    },
+    {
+      "name": "Project name field",
+      "kind": "input",
+      "refersTo": "field",
+      "description": "Labeled field with visible focus and error treatment.",
+      "html": "<label class=\"ds-label\" for=\"ds-name\">Project name<input id=\"ds-name\" class=\"ds-field\" placeholder=\"e.g. Team messenger\" /></label>",
+      "css": ".ds-label{font:600 12px/1.65 \"Manrope Variable\",sans-serif;color:#f0e8dc;}.ds-field {\n  display: block;\n  width: 100%;\n  min-height: 46px;\n  margin-top: 9px;\n  padding: 11px 13px;\n  border: 1px solid #695a74;\n  border-radius: 7px;\n  background: #19141f;\n  color: #f0e8dc;\n  font-size: 13px;\n}.ds-field:focus-visible {outline:2px solid #ffb07c;outline-offset:5px;}.ds-field[aria-invalid=\"true\"]{border-color:#ffb5b2;}"
+    },
+    {
+      "name": "Top navigation",
+      "kind": "nav",
+      "description": "Horizontal navigation, active underline, and a clear next action.",
+      "html": "<nav class=\"ds-nav\" aria-label=\"Workspace\"><a class=\"ds-current\" href=\"#projects\" aria-current=\"page\">Projects</a><a href=\"#new-project\">New project</a></nav>",
+      "css": ".ds-nav{display:flex;gap:25px;min-height:64px;background:#120f17;padding:0 20px;font:600 13px/1.65 \"Manrope Variable\",sans-serif;}.ds-nav a{display:flex;align-items:center;color:#bab0c3;text-decoration:none;position:relative;}.ds-nav .ds-current{color:#ffb07c;}.ds-current::after{content:\"\";position:absolute;bottom:0;left:0;right:0;height:2px;background:#ffb07c;}.ds-nav a:hover{color:#f0e8dc;}.ds-nav a:focus-visible {outline:2px solid #ffb07c;outline-offset:5px;}"
+    },
+    {
+      "name": "Project status",
+      "kind": "chip",
+      "description": "Text and dot communicate status together.",
+      "html": "<span class=\"ds-status\"><span aria-hidden=\"true\"></span>Ready to explore</span>",
+      "css": ".ds-status {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  padding: 3px 8px;\n  border: 1px solid #4d4057;\n  border-radius: 5px;\n  background: #302738;\n  color: #d2c4dc;\n  font-size: 10px;\n  font-weight: 600;\n}.ds-status {\n  color: #a5d4b1;\n  background: #23372b;\n  border-color: #365340;\n}.ds-status > span {\n  height: 5px;\n  width: 5px;\n  border-radius: 50%;\n  background: currentColor;\n}"
+    },
+    {
+      "name": "Project card",
+      "kind": "card",
+      "refersTo": "project-card",
+      "description": "A real project with its status and next action.",
+      "html": "<a class=\"ds-card\" href=\"#project\"><h3>Project name</h3><p>Project description from the API.</p><span>Shape your idea →</span></a>",
+      "css": ".ds-card {\n  overflow: hidden;\n  min-width: 0;\n  border: 1px solid #3c3244;\n  border-radius: 11px;\n  background: #211b28;\n  transition:\n    border-color 0.18s,\n    transform 0.18s;\n}.ds-card:hover {\n  border-color: #a3816a;\n  transform: translateY(-3px);\n}.ds-card{display:block;padding:19px 18px;text-decoration:none;color:#f0e8dc;font:14px/1.65 \"Manrope Variable\",sans-serif;}.ds-card h3{font-size:15px;margin:0 0 10px;}.ds-card p{font-size:12px;color:#bab0c3;}.ds-card span{font-size:12px;color:#ffb07c;}.ds-card:focus-visible {outline:2px solid #ffb07c;outline-offset:5px;}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Midnight Coven",
+    "overview": "The user approved Midnight Coven with Ion-style horizontal top navigation. Its warm, nocturnal identity combines restrained Halloween character with a professional working interface. Bone text and ember actions sit on plum surfaces; the moon arch and ghost mark supply personality.\n\nThis system currently applies to the Projects dashboard. Other routes retain their original styling during the page-by-page migration. The implementation in `app/coven.css` is scoped to the Coven workspace; extend the shared components as subsequent pages migrate.",
+    "keyCharacteristics": [
+      "Warm contrast on dark plum surfaces.",
+      "Expressive serif headings and precise sans-serif controls.",
+      "Horizontal navigation with visible location and clear next actions.",
+      "Subtle motion that respects reduced-motion preferences."
+    ],
+    "rules": [
+      {
+        "name": "The Status Clarity Rule",
+        "body": "Communicate status through words as well as color.",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "Do reuse the shared Coven header, project card, and presentation helpers.",
+      "Do use real API status and timestamps, with text explaining the next action.",
+      "Do retain visible focus, form labels, reduced-motion behavior, and recovery feedback."
+    ],
+    "donts": [
+      "Don't add an application sidebar; the user selected horizontal navigation.",
+      "Don't infer success or progress from decorative project covers.",
+      "Don't migrate untouched routes through unscoped global style changes."
+    ]
+  }
+}

@@ -6,5 +6,5 @@ import { Explorer } from "@/components/explorer";
 
 export default function ExplorerPage() {
   const params = useParams<{ id: string }>();
-  return <Explorer projectId={params.id} />;
+  return <Explorer key={params.id} projectId={params.id} />;
 }

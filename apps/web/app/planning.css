@@ -1,0 +1,1277 @@
+/* Planning extends the approved Coven tokens without restyling legacy routes. */
+.coven-route-loading {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  padding: 90px 24px;
+  color: #bab0c3;
+}
+.coven-planning-main {
+  padding-top: 24px;
+  padding-bottom: 26px;
+}
+.coven-planning .coven-navigation {
+  overflow-y: hidden;
+}
+.coven-planning .coven-navigation .is-current::after {
+  bottom: 0;
+}
+.coven-planning .coven-navigation :focus-visible {
+  outline-offset: -4px;
+}
+.coven-project-context {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--coven-muted);
+}
+.coven-project-context > a {
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+}
+.coven-project-context > a:hover {
+  color: var(--coven-accent);
+}
+.coven-project-context > span:not(.coven-status) {
+  max-width: 48ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--coven-ink);
+}
+.coven-project-context > button {
+  margin-left: auto;
+}
+.coven-planning-steps {
+  margin-top: 15px;
+  padding: 15px 0;
+  border-top: 1px solid var(--coven-line);
+  border-bottom: 1px solid var(--coven-line);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+.coven-planning-steps ol {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  min-width: max-content;
+}
+.coven-planning-steps li {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  color: #9f90aa;
+}
+.coven-planning-steps a,
+.coven-planning-steps li > span {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.coven-planning-steps a > span,
+.coven-planning-steps li > span > span {
+  width: 25px;
+  height: 25px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #64546f;
+  border-radius: 50%;
+  font-size: 10px;
+}
+.coven-planning-steps .is-current a {
+  color: var(--coven-accent);
+}
+.coven-planning-steps .is-current a > span {
+  border-color: #896147;
+  background: #33251f;
+}
+.coven-planning-steps .is-done a > span {
+  color: #a5d4b1;
+  border-color: #44684e;
+  background: #23372b;
+}
+.coven-planning-steps a:hover {
+  color: var(--coven-ink);
+}
+.coven-planning-title {
+  padding: 27px 0;
+}
+.coven-planning-title h1 {
+  font:
+    600 clamp(36px, 3.8vw, 54px)/1.12 "Cormorant Garamond",
+    serif;
+  letter-spacing: -0.8px;
+  margin-bottom: 8px;
+  text-wrap: balance;
+}
+.coven-planning-title h1:focus {
+  outline: none;
+}
+.coven-planning-title > p {
+  font-size: 13px;
+  color: var(--coven-muted);
+}
+.coven-planning-notice:empty,
+.coven-action-feedback:empty {
+  display: none;
+}
+.coven-planning-notice:not(:empty) {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 14px 18px;
+  margin-bottom: 22px;
+  border: 1px solid #42664c;
+  border-radius: 8px;
+  background: #23372b;
+  color: #c1e1c8;
+  font-size: 13px;
+}
+.coven-planning-notice svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.coven-action-feedback .coven-alert {
+  align-items: flex-start;
+}
+.coven-action-feedback .coven-alert > div {
+  min-width: 0;
+}
+.coven-action-feedback details {
+  margin-top: 10px;
+}
+.coven-action-feedback pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  margin-top: 10px;
+}
+.coven-idea-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 45px;
+  align-items: start;
+}
+.coven-planning-panel {
+  border: 1px solid var(--coven-line);
+  border-radius: 12px;
+  background: var(--coven-surface);
+  padding: 28px;
+  min-width: 0;
+}
+.coven-panel-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 25px;
+}
+.coven-panel-heading h2 {
+  font-size: 20px;
+  letter-spacing: -0.3px;
+}
+.coven-panel-heading p {
+  margin-top: 7px;
+  color: var(--coven-muted);
+  font-size: 12px;
+  max-width: 65ch;
+}
+.coven-step-label {
+  color: var(--coven-muted);
+  font-size: 10px;
+  white-space: nowrap;
+  padding-top: 4px;
+}
+.coven-field-label {
+  display: block;
+  color: var(--coven-ink);
+  font-size: 12px;
+  font-weight: 650;
+  margin-bottom: 10px;
+}
+.coven-field-label > span {
+  font-size: 10px;
+  font-weight: 400;
+  margin-left: 4px;
+  color: var(--coven-muted);
+}
+.coven-idea-input,
+.coven-json-editor textarea,
+.coven-approval-panel textarea,
+.coven-approval-history input {
+  background: #19141f;
+  color: var(--coven-ink);
+  border: 1px solid #746080;
+  border-radius: 7px;
+  padding: 15px 16px;
+  width: 100%;
+  font-size: 14px;
+  resize: vertical;
+}
+.coven-idea-input {
+  display: block;
+  min-height: 210px;
+  line-height: 1.9;
+}
+.coven-idea-input:focus {
+  border-color: var(--coven-accent);
+}
+.coven-idea-helper {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  color: var(--coven-muted);
+  font-size: 10px;
+  margin-top: 10px;
+}
+.coven-idea-helper > span:last-child {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.coven-examples {
+  margin-top: 24px;
+}
+.coven-examples > p {
+  color: var(--coven-muted);
+  font-size: 11px;
+  margin-bottom: 10px;
+}
+.coven-examples > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.coven-examples button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 7px 10px;
+  border: 1px solid #66506e;
+  background: #2d2434;
+  color: #e0cedf;
+  border-radius: 6px;
+  font-size: 11px;
+  transition: border-color 0.16s;
+}
+.coven-examples button svg {
+  color: var(--coven-accent);
+}
+.coven-examples button:hover {
+  border-color: var(--coven-accent);
+}
+.coven-example-feedback {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 11px;
+  color: var(--coven-muted);
+  margin-top: 7px;
+}
+.coven-version-note {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 9px;
+  border-top: 1px solid var(--coven-line);
+  margin-top: 23px;
+  padding-top: 18px;
+  color: var(--coven-muted);
+  font-size: 11px;
+}
+.coven-version-note > svg {
+  color: var(--coven-accent);
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+.coven-version-note > p {
+  flex: 1;
+  min-width: 180px;
+}
+.coven-version-note > a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--coven-accent);
+}
+.coven-idea-submit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 17px;
+  margin-top: 27px;
+  padding-top: 22px;
+  border-top: 1px solid var(--coven-line);
+}
+.coven-idea-submit > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 10px;
+  color: var(--coven-muted);
+}
+.coven-idea-submit > span svg {
+  flex-shrink: 0;
+}
+.coven-planning-progress {
+  margin-top: 20px;
+}
+.coven-planning-track {
+  display: block;
+  height: 3px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: #49394f;
+}
+.coven-planning-track i {
+  display: block;
+  background: var(--coven-accent);
+  width: 30%;
+  height: 100%;
+}
+.coven-planning-progress p {
+  margin-top: 10px;
+  font-size: 11px;
+  color: var(--coven-muted);
+}
+.coven-inline-warning {
+  color: #f6c789;
+  font-size: 12px;
+  margin-top: 18px;
+}
+.coven-idea-guide {
+  padding-top: 14px;
+}
+.coven-idea-guide > svg {
+  color: var(--coven-accent);
+  margin-bottom: 18px;
+}
+.coven-idea-guide > h2 {
+  font-size: 25px;
+  line-height: 1.35;
+  letter-spacing: -0.6px;
+}
+.coven-idea-guide > p {
+  margin-top: 15px;
+  font-size: 12px;
+  line-height: 1.9;
+  color: var(--coven-muted);
+}
+.coven-idea-guide > ol {
+  display: grid;
+  gap: 25px;
+  margin-top: 28px;
+}
+.coven-idea-guide li {
+  display: flex;
+  align-items: flex-start;
+  gap: 13px;
+}
+.coven-idea-guide li > span {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  flex-shrink: 0;
+  border: 1px solid var(--coven-line);
+  color: var(--coven-accent);
+  border-radius: 50%;
+  font-size: 10px;
+}
+.coven-idea-guide h3 {
+  font-size: 12px;
+  margin: 4px 0 6px;
+}
+.coven-idea-guide li p {
+  color: var(--coven-muted);
+  font-size: 11px;
+}
+.coven-guide-note {
+  border-top: 1px solid var(--coven-line);
+  padding-top: 22px;
+  margin-top: 28px;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  color: var(--coven-muted);
+  font-size: 11px;
+}
+.coven-guide-note svg {
+  color: var(--coven-accent);
+  flex-shrink: 0;
+}
+.coven-guide-note strong {
+  display: block;
+  color: var(--coven-ink);
+  margin-top: 4px;
+}
+.coven-planning-footer {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  border-top: 1px solid var(--coven-line);
+  margin-top: 35px;
+  padding-top: 20px;
+  font-size: 11px;
+  color: var(--coven-muted);
+}
+.coven-planning-footer > span,
+.coven-planning-footer > a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.coven-planning-footer a {
+  color: var(--coven-accent);
+}
+.coven-review-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 278px;
+  gap: 28px;
+  align-items: start;
+}
+.coven-blueprint-review {
+  padding: 0;
+}
+.coven-blueprint-review > .coven-panel-heading {
+  padding: 27px 27px 0;
+}
+.coven-blueprint-review .coven-panel-heading > .coven-status {
+  flex-shrink: 0;
+}
+.coven-blueprint-tabs {
+  display: flex;
+  border-top: 1px solid var(--coven-line);
+  border-bottom: 1px solid var(--coven-line);
+  padding: 0 18px;
+  overflow-x: auto;
+  gap: 8px;
+}
+.coven-blueprint-tabs > button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
+  min-height: 52px;
+  padding: 12px 9px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--coven-muted);
+  font-size: 11px;
+  font-weight: 650;
+}
+.coven-blueprint-tabs > button[aria-selected="true"] {
+  color: var(--coven-accent);
+  border-bottom-color: var(--coven-accent);
+}
+.coven-blueprint-tabs > button:hover {
+  color: var(--coven-ink);
+}
+.coven-blueprint-tabs > button span {
+  color: var(--coven-muted);
+  font-size: 10px;
+}
+.coven-blueprint-body {
+  padding: 27px;
+  min-height: 360px;
+}
+.coven-blueprint-body h3 {
+  font-size: 15px;
+}
+.coven-blueprint-body > p {
+  font-size: 13px;
+  color: var(--coven-muted);
+}
+.coven-plan-summary {
+  display: flex;
+  gap: 15px;
+  align-items: flex-start;
+}
+.coven-plan-summary > svg {
+  color: var(--coven-accent);
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.coven-plan-summary p {
+  color: var(--coven-muted);
+  font-size: 13px;
+  margin-top: 10px;
+  line-height: 1.9;
+  overflow-wrap: anywhere;
+}
+.coven-plan-facts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px 25px;
+  padding: 25px 0;
+  margin-top: 22px;
+  border-top: 1px solid var(--coven-line);
+  border-bottom: 1px solid var(--coven-line);
+}
+.coven-plan-facts dt,
+.coven-technical-facts dt {
+  font-size: 11px;
+  color: var(--coven-muted);
+}
+.coven-plan-facts dd {
+  font-size: 12px;
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+}
+.coven-plan-questions,
+.coven-plan-risks {
+  margin-top: 27px;
+}
+.coven-plan-questions > p {
+  color: var(--coven-muted);
+  font-size: 12px;
+  margin-top: 13px;
+}
+.coven-plan-questions li {
+  margin-top: 20px;
+}
+.coven-plan-questions li p {
+  font-size: 12px;
+  color: var(--coven-muted);
+  margin-top: 8px;
+}
+.coven-question-answer {
+  color: var(--coven-ink) !important;
+}
+.coven-plan-risks h3 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #f6c789;
+}
+.coven-plan-risks li {
+  border-bottom: 1px solid var(--coven-line);
+  padding: 17px 0;
+  font-size: 12px;
+}
+.coven-plan-risks strong {
+  color: #f6c789;
+  text-transform: capitalize;
+}
+.coven-plan-risks p {
+  color: var(--coven-muted);
+  margin-top: 5px;
+}
+.coven-requirement-list > li {
+  display: flex;
+  align-items: flex-start;
+  gap: 15px;
+  padding: 20px 0;
+  border-bottom: 1px solid var(--coven-line);
+}
+.coven-requirement-list > li:first-child {
+  padding-top: 0;
+}
+.coven-requirement-list > li:last-child {
+  border: 0;
+  padding-bottom: 0;
+}
+.coven-requirement-list > li > div {
+  flex: 1;
+  min-width: 0;
+}
+.coven-requirement-number {
+  color: var(--coven-accent);
+  font-size: 11px;
+  padding-top: 3px;
+  font-variant-numeric: tabular-nums;
+}
+.coven-requirement-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px 15px;
+  color: var(--coven-muted);
+  font-size: 10px;
+  text-transform: capitalize;
+  margin-bottom: 8px;
+}
+.coven-requirement-list h3 {
+  font-size: 13px;
+  line-height: 1.7;
+}
+.coven-blueprint-body details summary,
+.coven-candidate-list summary,
+.coven-approval-history summary {
+  cursor: pointer;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  list-style: none;
+  color: var(--coven-muted);
+  font-size: 11px;
+  min-height: 38px;
+}
+.coven-planning summary::-webkit-details-marker {
+  display: none;
+}
+.coven-planning details[open] > summary > .lucide-chevron-down {
+  transform: rotate(180deg);
+}
+.coven-blueprint-body details summary:hover,
+.coven-approval-history summary:hover,
+.coven-candidate-list summary:hover {
+  color: var(--coven-accent);
+}
+.coven-requirement-list details {
+  margin-top: 9px;
+}
+.coven-requirement-list details li {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin-top: 8px;
+  color: var(--coven-muted);
+  font-size: 12px;
+}
+.coven-requirement-list details li svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+  color: #a5d4b1;
+}
+.coven-module-list article {
+  display: flex;
+  gap: 16px;
+  padding: 20px 0;
+  border-bottom: 1px solid var(--coven-line);
+}
+.coven-module-list article:first-child {
+  padding-top: 0;
+}
+.coven-module-list article > div:last-child {
+  min-width: 0;
+  flex: 1;
+}
+.coven-module-symbol {
+  width: 39px;
+  height: 39px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: #30213e;
+  color: #d2a6ea;
+  border-radius: 9px;
+}
+.coven-module-list p {
+  font-size: 12px;
+  color: var(--coven-muted);
+  margin: 7px 0 11px;
+}
+.coven-module-list dl {
+  font-size: 12px;
+}
+.coven-module-list dt {
+  color: var(--coven-muted);
+  margin-top: 8px;
+}
+.coven-module-list dd {
+  overflow-wrap: anywhere;
+}
+.coven-module-dependencies {
+  margin-top: 25px;
+}
+.coven-module-dependencies h3 {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.coven-module-dependencies h3 span {
+  color: var(--coven-muted);
+}
+.coven-module-dependencies li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 11px;
+  margin-top: 14px;
+}
+.coven-module-dependencies li p {
+  width: 100%;
+  margin: 0;
+}
+.coven-module-dependencies p {
+  color: var(--coven-muted);
+  font-size: 12px;
+  margin-top: 13px;
+}
+.coven-technical-facts {
+  margin-top: 15px;
+}
+.coven-technical-facts > div {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr;
+  gap: 18px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--coven-line);
+}
+.coven-technical-facts dd {
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.coven-technical-facts dt {
+  text-transform: capitalize;
+}
+.coven-json-editor,
+.coven-version-history {
+  border-top: 1px solid var(--coven-line);
+  margin-top: 24px;
+  padding-top: 14px;
+}
+.coven-json-editor > p {
+  color: var(--coven-muted);
+  font-size: 12px;
+  margin: 10px 0 19px;
+}
+.coven-json-editor textarea {
+  font:
+    12px/1.8 ui-monospace,
+    monospace;
+  padding: 14px;
+  tab-size: 2;
+}
+.coven-json-editor > div {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 15px;
+}
+.coven-version-history li {
+  padding: 15px 0;
+  border-top: 1px solid var(--coven-line);
+  font-size: 12px;
+}
+.coven-version-history time {
+  display: block;
+  color: var(--coven-muted);
+  font-size: 10px;
+  margin-top: 4px;
+}
+.coven-version-history p {
+  color: var(--coven-muted);
+  font-size: 11px;
+  margin-top: 6px;
+}
+.coven-secondary-button {
+  min-height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border: 1px solid #695672;
+  border-radius: 8px;
+  background: #28212f;
+  color: var(--coven-ink);
+  font-size: 12px !important;
+  font-weight: 600 !important;
+}
+.coven-secondary-button:hover {
+  border-color: var(--coven-accent);
+}
+.coven-blueprint-footnote {
+  border-top: 1px solid var(--coven-line);
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 16px 27px;
+  font-size: 10px;
+  color: var(--coven-muted);
+}
+.coven-blueprint-footnote svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+.coven-approval-panel {
+  padding: 25px 22px;
+  border: 1px solid #59404b;
+  background: #251d29;
+  border-radius: 12px;
+}
+.coven-approval-symbol {
+  display: grid;
+  place-items: center;
+  color: var(--coven-accent);
+  background: #3a2828;
+  width: 50px;
+  height: 50px;
+  border-radius: 14px;
+  margin-bottom: 20px;
+}
+.is-approved .coven-approval-symbol {
+  color: #a5d4b1;
+  background: #283c2f;
+}
+.coven-approval-panel h2 {
+  font-size: 21px;
+  line-height: 1.4;
+  letter-spacing: -0.3px;
+}
+.coven-approval-panel > p {
+  color: var(--coven-muted);
+  font-size: 12px;
+  line-height: 1.8;
+  margin-top: 13px;
+}
+.coven-approval-summary {
+  border-top: 1px solid var(--coven-line);
+  border-bottom: 1px solid var(--coven-line);
+  margin: 20px 0;
+  padding: 13px 0;
+  display: grid;
+  gap: 10px;
+}
+.coven-approval-summary > div {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 11px;
+}
+.coven-approval-summary dt {
+  color: var(--coven-muted);
+}
+.coven-success-text {
+  color: #a5d4b1;
+}
+.coven-approval-panel textarea {
+  padding: 11px;
+  font-size: 12px;
+  margin-bottom: 17px;
+}
+.coven-approval-panel > .coven-button {
+  width: 100%;
+}
+.coven-approval-panel > .coven-text-button,
+.coven-approval-panel > .coven-reject-button {
+  display: flex;
+  width: 100%;
+  margin-top: 8px;
+}
+.coven-reject-button {
+  background: none;
+  border: 0;
+  color: #ffb5b2;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px !important;
+}
+.coven-reject-button:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.coven-approval-panel > .coven-latest-build {
+  border-top: 1px solid var(--coven-line);
+  padding-top: 17px;
+  font-size: 11px;
+}
+.coven-latest-build a {
+  color: var(--coven-accent);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 9px;
+}
+.coven-approval-history {
+  padding: 18px 0;
+}
+.coven-approval-history > summary {
+  font-size: 12px;
+}
+.coven-approval-history li {
+  border-top: 1px solid var(--coven-line);
+  padding: 15px 0;
+}
+.coven-approval-history li > div:first-child {
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  font-size: 11px;
+}
+.coven-approval-history time {
+  display: block;
+  color: var(--coven-muted);
+  font-size: 10px;
+  margin-top: 6px;
+}
+.coven-approval-history p {
+  color: var(--coven-muted);
+  font-size: 11px;
+  margin-top: 8px;
+}
+.coven-approval-history input {
+  padding: 9px;
+  font-size: 12px;
+}
+.coven-approval-history label {
+  margin-top: 8px;
+}
+.coven-gate-actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 10px;
+}
+.coven-discovery-panel .coven-panel-heading {
+  flex-wrap: wrap;
+}
+.coven-discovery-note {
+  color: var(--coven-muted);
+  font-size: 12px;
+  padding: 17px 0;
+  border-top: 1px solid var(--coven-line);
+  border-bottom: 1px solid var(--coven-line);
+  margin-bottom: 23px;
+}
+.coven-discovery-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 23px;
+}
+.coven-discovery-toolbar .coven-search {
+  width: 280px;
+  min-width: 0;
+}
+.coven-discovery-toolbar > span {
+  font-size: 10px;
+  color: var(--coven-muted);
+  white-space: nowrap;
+}
+.coven-candidate-list > article {
+  display: flex;
+  gap: 15px;
+  padding: 24px 0;
+  border-bottom: 1px solid var(--coven-line);
+}
+.coven-candidate-list > article:first-child {
+  padding-top: 0;
+}
+.coven-candidate-icon {
+  color: #d2a6ea;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+.coven-candidate-content {
+  min-width: 0;
+  flex: 1;
+}
+.coven-candidate-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.coven-candidate-heading h3 {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.coven-candidate-heading a:hover {
+  color: var(--coven-accent);
+}
+.coven-candidate-heading h3 svg {
+  display: inline;
+  margin-left: 6px;
+  color: var(--coven-muted);
+}
+.coven-candidate-content > p,
+.coven-candidate-content details > p {
+  font-size: 12px;
+  color: var(--coven-muted);
+  margin-top: 12px;
+}
+.coven-candidate-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px 14px;
+  margin-top: 14px;
+  color: var(--coven-muted);
+  font-size: 10px;
+}
+.coven-candidate-meta span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.coven-candidate-list details {
+  margin-top: 9px;
+}
+.coven-candidate-list pre,
+.coven-approval-history pre {
+  max-height: 300px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--coven-muted);
+  background: #19141f;
+  padding: 14px;
+  border-radius: 7px;
+  font-size: 11px;
+  margin-top: 12px;
+}
+@media (max-width: 1150px) {
+  .coven-planning .coven-header-inner {
+    gap: 28px;
+  }
+  .coven-planning .coven-navigation {
+    gap: 18px;
+  }
+  .coven-planning .coven-account-name {
+    display: none;
+  }
+  .coven-idea-layout {
+    grid-template-columns: minmax(0, 1fr) 245px;
+    gap: 28px;
+  }
+  .coven-review-layout {
+    grid-template-columns: minmax(0, 1fr) 250px;
+    gap: 22px;
+  }
+  .coven-planning-panel {
+    padding: 23px;
+  }
+  .coven-blueprint-review {
+    padding: 0;
+  }
+  .coven-blueprint-tabs {
+    padding: 0 12px;
+    gap: 2px;
+  }
+  .coven-blueprint-tabs button {
+    font-size: 10px;
+    padding-left: 7px;
+    padding-right: 7px;
+  }
+}
+@media (max-width: 950px) {
+  .coven-planning .coven-header-inner {
+    flex-wrap: wrap;
+    padding-top: 15px;
+    gap: 0;
+  }
+  .coven-planning .coven-navigation {
+    order: 3;
+    flex-basis: 100%;
+    height: 49px;
+    margin-top: 8px;
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+  .coven-planning .coven-navigation > * {
+    flex-shrink: 0;
+  }
+  .coven-idea-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .coven-idea-guide {
+    padding-top: 8px;
+    max-width: 100%;
+  }
+  .coven-idea-guide > h2 br {
+    display: none;
+  }
+  .coven-idea-guide > ol {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 22px;
+  }
+  .coven-guide-note {
+    margin-top: 25px;
+  }
+  .coven-review-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .coven-approval-panel {
+    max-width: none;
+  }
+  .coven-approval-panel h2 {
+    max-width: 450px;
+  }
+  .coven-approval-panel > p {
+    max-width: 65ch;
+  }
+  .coven-approval-summary {
+    max-width: 450px;
+  }
+  .coven-blueprint-tabs {
+    gap: 13px;
+  }
+  .coven-blueprint-tabs button {
+    font-size: 12px;
+  }
+}
+@media (max-width: 650px) {
+  .coven-planning-main {
+    padding-top: 17px;
+  }
+  .coven-project-context {
+    gap: 8px;
+    font-size: 10px;
+  }
+  .coven-project-context > span:not(.coven-status) {
+    max-width: calc(100% - 100px);
+  }
+  .coven-project-context > .coven-status {
+    order: 2;
+  }
+  .coven-project-context > button {
+    order: 3;
+  }
+  .coven-planning-steps {
+    margin-top: 12px;
+    padding: 13px 0;
+  }
+  .coven-planning-steps ol,
+  .coven-planning-steps li {
+    gap: 13px;
+  }
+  .coven-planning-steps a,
+  .coven-planning-steps li > span {
+    gap: 7px;
+    font-size: 10px;
+  }
+  .coven-planning-steps a > span,
+  .coven-planning-steps li > span > span {
+    width: 23px;
+    height: 23px;
+  }
+  .coven-planning-title {
+    padding: 24px 0;
+  }
+  .coven-planning-title h1 {
+    font-size: 37px;
+    letter-spacing: -0.6px;
+  }
+  .coven-planning-title > p {
+    font-size: 12px;
+    line-height: 1.8;
+  }
+  .coven-planning-panel {
+    padding: 21px 17px;
+  }
+  .coven-panel-heading {
+    gap: 12px;
+    margin-bottom: 22px;
+  }
+  .coven-panel-heading h2 {
+    font-size: 18px;
+  }
+  .coven-panel-heading p {
+    font-size: 11px;
+  }
+  .coven-step-label {
+    font-size: 9px;
+  }
+  .coven-idea-input {
+    min-height: 220px;
+    padding: 13px;
+    font-size: 16px;
+    line-height: 1.8;
+  }
+  .coven-idea-helper {
+    flex-direction: column;
+    gap: 5px;
+  }
+  .coven-idea-helper > span:last-child {
+    align-self: flex-end;
+  }
+  .coven-examples > div {
+    gap: 7px;
+  }
+  .coven-idea-submit > .coven-button {
+    width: 100%;
+  }
+  .coven-idea-submit {
+    gap: 18px;
+  }
+  .coven-idea-guide > ol {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 22px;
+  }
+  .coven-idea-guide > h2 {
+    font-size: 23px;
+  }
+  .coven-planning-footer {
+    font-size: 10px;
+  }
+  .coven-blueprint-review {
+    padding: 0;
+  }
+  .coven-blueprint-review > .coven-panel-heading {
+    padding: 22px 17px 0;
+    flex-wrap: wrap;
+  }
+  .coven-blueprint-tabs {
+    padding: 0 10px;
+    gap: 7px;
+  }
+  .coven-blueprint-tabs button {
+    font-size: 11px;
+  }
+  .coven-blueprint-body {
+    padding: 22px 17px;
+  }
+  .coven-blueprint-footnote {
+    padding: 17px;
+  }
+  .coven-plan-summary {
+    gap: 11px;
+  }
+  .coven-plan-summary > svg {
+    width: 22px;
+  }
+  .coven-plan-summary p {
+    font-size: 12px;
+  }
+  .coven-plan-facts {
+    gap: 18px 13px;
+  }
+  .coven-plan-facts dd {
+    font-size: 11px;
+  }
+  .coven-technical-facts > div {
+    grid-template-columns: 1fr;
+    gap: 5px;
+  }
+  .coven-approval-panel {
+    padding: 24px 20px;
+  }
+  .coven-discovery-toolbar {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 11px;
+  }
+  .coven-discovery-toolbar .coven-search {
+    width: 100%;
+  }
+  .coven-candidate-list > article {
+    gap: 10px;
+  }
+  .coven-candidate-icon svg {
+    width: 19px;
+  }
+  .coven-candidate-heading h3 {
+    font-size: 12px;
+  }
+  .coven-requirement-list > li {
+    gap: 11px;
+  }
+}

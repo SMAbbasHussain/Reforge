@@ -140,12 +140,13 @@ async def cancel_build(build: OwnedBuild, db: SessionDep):
         BuildStatus.FAILED.value,
     }:
         raise Conflict(f"build is already {build.status}")
-    if build.status == BuildStatus.PENDING.value:
-        # Nothing is running yet, so a flag would never be observed: finish the
-        # build here instead of leaving it pending and blocking new builds.
+    if build.status in {BuildStatus.PENDING.value, BuildStatus.PAUSED.value}:
+        # No worker is running in either state to observe a cancellation flag.
+        # Finish here rather than blocking the project on an inactive build.
+        was_pending = build.status == BuildStatus.PENDING.value
         build.status = BuildStatus.CANCELLED.value
         build.completed_at = utcnow()
-        build.failure_summary = "cancelled before start"
+        build.failure_summary = "cancelled before start" if was_pending else "cancelled while paused"
         project = await db.get(Project, build.project_id)
         if project is not None and project.status in {
             ProjectStatus.BUILDING.value,

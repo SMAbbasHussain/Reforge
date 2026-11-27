@@ -1,0 +1,987 @@
+/* Source and preview extend the approved Coven workspace. */
+.coven-explorer [hidden] {
+  display: none !important;
+}
+.coven-explorer-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 26px;
+  margin: 29px 0 25px;
+}
+.coven-explorer-title h1 {
+  font:
+    600 clamp(38px, 4.1vw, 60px)/1.08 "Cormorant Garamond",
+    serif;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+.coven-explorer-title p {
+  margin-top: 12px;
+  color: var(--coven-muted);
+  max-width: 70ch;
+}
+.coven-explorer-title .coven-download-control > button {
+  background: var(--coven-accent);
+  color: var(--coven-accent-ink);
+  border-color: transparent;
+  white-space: nowrap;
+}
+.coven-explorer-handoff {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  border: 1px solid var(--coven-line);
+  border-radius: 11px;
+  padding: 18px 22px;
+  background: var(--coven-surface);
+}
+.coven-explorer-handoff > div:first-child {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+.coven-explorer-handoff svg {
+  flex-shrink: 0;
+  color: var(--coven-accent);
+}
+.coven-explorer-handoff strong,
+.coven-explorer-handoff small {
+  display: block;
+}
+.coven-explorer-handoff strong {
+  font-size: 13px;
+  font-weight: 650;
+}
+.coven-explorer-handoff small {
+  font-size: 12px;
+  color: var(--coven-muted);
+  margin-top: 4px;
+}
+.coven-explorer-handoff .coven-download-control {
+  flex-shrink: 0;
+}
+.coven-explorer-update {
+  color: #a5d4b1;
+  font-size: 13px;
+  margin-top: 12px;
+}
+.coven-explorer-update:empty {
+  margin: 0;
+}
+.coven-explorer-tabs {
+  display: flex;
+  gap: 28px;
+  margin: 27px 0;
+  border-bottom: 1px solid var(--coven-line);
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.coven-explorer-tabs > button {
+  display: flex;
+  position: relative;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  gap: 9px;
+  padding: 12px 3px 16px;
+  color: var(--coven-muted);
+  font-size: 13px;
+  font-weight: 650;
+  min-height: 48px;
+}
+.coven-explorer-tabs > button[aria-selected="true"],
+.coven-explorer-tabs > button:hover {
+  color: var(--coven-accent);
+}
+.coven-explorer-tabs > button:focus-visible {
+  outline-offset: -3px;
+}
+.coven-explorer-tab-mark {
+  position: absolute;
+  height: 2px;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: var(--coven-accent);
+}
+.coven-explorer-section-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 20px;
+  margin: 0 0 21px;
+}
+.coven-explorer-section-heading h2 {
+  font-size: 21px;
+}
+.coven-explorer-section-heading p {
+  margin-top: 8px;
+  max-width: 74ch;
+  font-size: 13px;
+  color: var(--coven-muted);
+}
+.coven-explorer-section-heading > a {
+  flex-shrink: 0;
+}
+.coven-preview-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 350px;
+  gap: 22px;
+  align-items: start;
+}
+.coven-preview-window,
+.coven-customize,
+.coven-source-layout,
+.coven-report-panel {
+  border: 1px solid var(--coven-line);
+  border-radius: 11px;
+  overflow: hidden;
+  min-width: 0;
+}
+.coven-preview-window {
+  background: #120f17;
+}
+.coven-preview-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  background: var(--coven-surface);
+  border-bottom: 1px solid var(--coven-line);
+}
+.coven-device-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.coven-device-controls > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  color: var(--coven-muted);
+  font-size: 12px;
+}
+.coven-device-controls > button[aria-pressed="true"] {
+  color: var(--coven-accent);
+  background: #3c2c29;
+}
+.coven-device-controls > button:hover {
+  color: var(--coven-ink);
+}
+.coven-preview-location {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 9px 16px;
+  color: var(--coven-muted);
+  font-size: 11px;
+}
+.coven-preview-location > span:first-child {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.coven-preview-dot {
+  width: 6px;
+  height: 6px;
+  background: #f6c789;
+  border-radius: 50%;
+}
+.coven-preview-dot.ready {
+  background: #a5d4b1;
+}
+.coven-preview-stage {
+  min-height: 560px;
+  position: relative;
+  background: #120f17;
+}
+.coven-preview-stage.is-device {
+  display: flex;
+  justify-content: center;
+  padding: 16px;
+}
+.coven-preview-frame {
+  display: block;
+  width: 100%;
+  height: 600px;
+  border: 0;
+  background: white;
+}
+.coven-preview-frame.is-device {
+  max-width: 100%;
+  border: 5px solid #514257;
+  border-radius: 25px;
+  height: 640px;
+}
+.coven-preview-placeholder {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 14px;
+  padding: 30px;
+  min-height: 560px;
+  text-align: center;
+  color: var(--coven-muted);
+}
+.coven-preview-placeholder h3 {
+  color: var(--coven-ink);
+}
+.coven-preview-placeholder + iframe {
+  position: relative;
+}
+.coven-preview-stage:has(.coven-preview-placeholder):has(iframe)
+  .coven-preview-placeholder {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: #120f17;
+}
+.coven-preview-footnote {
+  padding: 13px 16px;
+  border-top: 1px solid var(--coven-line);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.coven-preview-footnote p {
+  flex: 1 1 220px;
+  font-size: 12px;
+  color: var(--coven-muted);
+}
+.coven-emulator-info,
+.coven-emulator-notice {
+  padding: 0 16px 13px;
+  font-size: 12px;
+  color: var(--coven-muted);
+  overflow-wrap: anywhere;
+}
+.coven-emulator-notice {
+  color: #a5d4b1;
+}
+.coven-customize {
+  background: var(--coven-surface);
+  display: flex;
+  flex-direction: column;
+}
+.coven-customize-heading {
+  padding: 20px;
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  border-bottom: 1px solid var(--coven-line);
+}
+.coven-customize-heading > svg {
+  color: var(--coven-accent);
+  flex-shrink: 0;
+}
+.coven-customize-heading h3 {
+  font-size: 15px;
+}
+.coven-customize-heading p {
+  font-size: 12px;
+  color: var(--coven-muted);
+  margin-top: 5px;
+}
+.coven-customize-log {
+  min-height: 300px;
+  height: 397px;
+  overflow-y: auto;
+  padding: 20px;
+  scroll-behavior: auto;
+}
+.coven-customize-welcome > p:first-child {
+  font-size: 21px;
+  line-height: 1.4;
+  font-weight: 600;
+  margin-bottom: 14px;
+}
+.coven-customize-welcome > p + p {
+  color: var(--coven-muted);
+  font-size: 13px;
+}
+.coven-customize-welcome small {
+  font-size: 11px;
+  color: var(--coven-muted);
+  display: block;
+  margin-top: 12px;
+}
+.coven-customize-suggestions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 20px;
+}
+.coven-customize-suggestions button {
+  border: 1px solid #66516f;
+  border-radius: 6px;
+  padding: 8px 11px;
+  color: var(--coven-accent);
+  font-size: 12px;
+  text-align: left;
+}
+.coven-customize-suggestions button:hover {
+  background: var(--coven-surface-raised);
+}
+.coven-chat-message {
+  padding: 12px 0;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--coven-line);
+}
+.coven-chat-message + .coven-chat-message {
+  margin-top: 10px;
+}
+.coven-chat-message strong {
+  color: var(--coven-accent);
+  font-size: 11px;
+}
+.coven-chat-message.user strong {
+  color: var(--coven-muted);
+}
+.coven-chat-message p {
+  margin-top: 6px;
+  white-space: pre-wrap;
+  font-size: 13px;
+}
+.coven-chat-working,
+.coven-chat-feedback {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: #a5d4b1;
+  font-size: 12px;
+  padding: 12px 20px;
+}
+.coven-chat-working {
+  color: var(--coven-muted);
+  padding: 15px 0;
+}
+.coven-chat-working svg,
+.coven-chat-feedback svg {
+  flex-shrink: 0;
+}
+.coven-customize-form {
+  border-top: 1px solid var(--coven-line);
+  padding: 17px 20px;
+}
+.coven-customize-form label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  margin-bottom: 9px;
+}
+.coven-customize-form textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 84px;
+  padding: 11px;
+  color: var(--coven-ink);
+  background: #19141f;
+  border: 1px solid #66516f;
+  border-radius: 7px;
+  font-size: 13px;
+}
+.coven-customize-form textarea::placeholder {
+  color: var(--coven-muted);
+  opacity: 1;
+}
+.coven-customize-form > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: space-between;
+  margin-top: 12px;
+}
+.coven-customize-form small {
+  font-size: 11px;
+  color: var(--coven-muted);
+  max-width: 16ch;
+}
+.coven-customize-form .coven-button {
+  font-size: 12px;
+  padding: 10px 12px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.coven-source-layout {
+  display: grid;
+  grid-template-columns: 270px minmax(0, 1fr);
+  background: #120f17;
+}
+.coven-source-files {
+  border-right: 1px solid var(--coven-line);
+  background: var(--coven-surface);
+  min-width: 0;
+}
+.coven-source-tree-title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 18px 16px 12px;
+}
+.coven-source-tree-title h3 {
+  font-size: 14px;
+}
+.coven-source-tree-title > span {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--coven-muted);
+}
+.coven-file-search {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  margin: 0 12px;
+  padding: 9px 10px;
+  background: #19141f;
+  border: 1px solid #66516f;
+  border-radius: 6px;
+}
+.coven-file-search input {
+  width: 100%;
+  min-width: 0;
+  background: none;
+  border: 0;
+  font-size: 12px;
+  outline: none;
+}
+.coven-file-search:focus-within {
+  outline: 2px solid var(--coven-accent);
+  outline-offset: 3px;
+}
+.coven-file-search input::placeholder {
+  color: var(--coven-muted);
+  opacity: 1;
+}
+.coven-file-search button {
+  display: flex;
+  padding: 3px;
+}
+.coven-file-count {
+  padding: 9px 16px;
+  color: var(--coven-muted);
+  font-size: 11px;
+}
+.coven-source-files nav {
+  max-height: 500px;
+  overflow-y: auto;
+  padding: 0 8px 12px;
+}
+.coven-source-files nav > button {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  width: 100%;
+  text-align: left;
+  padding: 9px;
+  border-radius: 5px;
+  margin-top: 3px;
+}
+.coven-source-files nav > button > svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+  color: var(--coven-muted);
+}
+.coven-source-files nav > button > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.coven-source-files nav strong {
+  display: block;
+  font-size: 12px;
+  font-weight: 550;
+}
+.coven-source-files nav small {
+  display: block;
+  color: var(--coven-muted);
+  font-size: 10px;
+}
+.coven-source-files nav > button[aria-current],
+.coven-source-files nav > button:hover {
+  background: var(--coven-surface-raised);
+  color: var(--coven-accent);
+}
+.coven-source-files nav > button[aria-current] {
+  outline: 1px solid #66516f;
+  outline-offset: -1px;
+}
+.coven-file-no-results {
+  padding: 15px 8px;
+  color: var(--coven-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.coven-source-viewer {
+  min-width: 0;
+  scroll-margin-top: 20px;
+}
+.coven-source-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  padding: 15px 18px;
+  border-bottom: 1px solid var(--coven-line);
+}
+.coven-source-toolbar h3 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font:
+    12px/1.6 ui-monospace,
+    monospace;
+  min-width: 0;
+}
+.coven-source-toolbar h3 span {
+  overflow-wrap: anywhere;
+}
+.coven-source-toolbar h3 svg {
+  flex-shrink: 0;
+}
+.coven-source-toolbar > button {
+  flex-shrink: 0;
+}
+.coven-source-code {
+  max-height: 550px;
+  min-height: 350px;
+  overflow: auto;
+  padding: 18px 0;
+  font:
+    12px/1.9 ui-monospace,
+    SFMono-Regular,
+    Consolas,
+    monospace;
+  white-space: pre;
+  tab-size: 2;
+}
+.coven-code-line {
+  display: flex;
+  min-width: max-content;
+  padding-right: 20px;
+}
+.coven-code-line-number {
+  width: 54px;
+  text-align: right;
+  padding-right: 18px;
+  flex-shrink: 0;
+  color: var(--coven-muted);
+  user-select: none;
+}
+.coven-source-status {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+  border-top: 1px solid var(--coven-line);
+  padding: 11px 18px;
+  font-size: 11px;
+  color: var(--coven-muted);
+}
+.coven-copy-feedback {
+  padding: 0 18px 12px;
+  color: #a5d4b1;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.coven-copy-feedback:empty {
+  padding: 0;
+}
+.coven-explorer .has-error {
+  color: #ffb5b2;
+}
+.coven-report-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 22px;
+}
+.coven-report-panel {
+  background: var(--coven-surface);
+  padding: 24px;
+}
+.coven-report-panel h3,
+.coven-provenance h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 17px;
+}
+.coven-report-panel h3 > svg,
+.coven-provenance h3 > svg {
+  color: var(--coven-accent);
+}
+.coven-report-panel > p,
+.coven-provenance > p {
+  color: var(--coven-muted);
+  font-size: 13px;
+  margin-top: 10px;
+}
+.coven-report-checks {
+  margin-top: 20px;
+}
+.coven-report-checks li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--coven-line);
+  font-size: 13px;
+}
+.coven-report-checks strong {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 550;
+}
+.coven-explorer .is-pass,
+.coven-report-clear {
+  color: #a5d4b1;
+}
+.coven-report-clear {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 23px 0;
+}
+.coven-report-panel .coven-download-control {
+  margin-top: 20px;
+}
+.coven-report-details {
+  margin-top: 20px;
+  border-top: 1px solid var(--coven-line);
+}
+.coven-report-details > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  list-style: none;
+  padding: 16px 0;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+}
+.coven-report-details > summary::-webkit-details-marker {
+  display: none;
+}
+.coven-report-details > summary > svg {
+  margin-left: auto;
+  color: var(--coven-muted);
+  transition: transform 0.2s ease-out;
+}
+.coven-report-details[open] > summary > svg {
+  transform: rotate(180deg);
+}
+.coven-report-details > summary > span {
+  color: var(--coven-muted);
+  font-weight: 400;
+}
+.coven-report-details dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  border-bottom: 1px solid var(--coven-line);
+  padding: 8px 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.coven-report-details dt {
+  min-width: 0;
+}
+.coven-review-findings li {
+  padding: 16px 0;
+  border-bottom: 1px solid var(--coven-line);
+  overflow-wrap: anywhere;
+}
+.coven-review-findings strong {
+  color: #f6c789;
+  font-size: 12px;
+}
+.coven-review-findings p {
+  font-size: 13px;
+  margin-top: 7px;
+}
+.coven-review-findings code {
+  font-size: 12px;
+}
+.coven-composition-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 32px 0;
+  border-top: 1px solid var(--coven-line);
+  border-bottom: 1px solid var(--coven-line);
+}
+.coven-composition-summary > div {
+  display: flex;
+  flex-direction: column;
+  padding: 21px;
+  border-right: 1px solid var(--coven-line);
+}
+.coven-composition-summary > div:last-child {
+  border: 0;
+}
+.coven-composition-summary strong {
+  font-size: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.coven-composition-summary span {
+  color: var(--coven-muted);
+  font-size: 12px;
+  margin-top: 5px;
+}
+.coven-provenance {
+  margin-top: 30px;
+}
+.coven-source-repositories {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 30px;
+}
+.coven-source-repositories > li {
+  padding: 18px 0;
+  border-bottom: 1px solid var(--coven-line);
+  min-width: 0;
+}
+.coven-source-repositories strong {
+  font:
+    12px/1.7 ui-monospace,
+    monospace;
+  overflow-wrap: anywhere;
+}
+.coven-source-repositories > li > span {
+  display: block;
+  color: var(--coven-muted);
+  font-size: 12px;
+  margin-top: 7px;
+}
+.coven-source-repositories details {
+  font-size: 12px;
+  margin-top: 10px;
+}
+.coven-source-repositories details summary {
+  cursor: pointer;
+  color: var(--coven-accent);
+}
+.coven-source-repositories code {
+  overflow-wrap: anywhere;
+}
+.coven-source-repositories details > ul {
+  margin-top: 8px;
+}
+.coven-provenance-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.coven-provenance table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 800px;
+  font-size: 12px;
+  text-align: left;
+}
+.coven-provenance caption {
+  text-align: left;
+  color: var(--coven-muted);
+  padding: 0 0 12px;
+}
+.coven-provenance th,
+.coven-provenance td {
+  padding: 12px 18px 12px 0;
+  border-bottom: 1px solid var(--coven-line);
+  vertical-align: top;
+  min-width: 130px;
+  max-width: 310px;
+  overflow-wrap: anywhere;
+}
+.coven-provenance thead th {
+  color: var(--coven-muted);
+  font-weight: 500;
+}
+.coven-provenance tbody th {
+  font-weight: 400;
+}
+.coven-provenance td summary {
+  cursor: pointer;
+  color: var(--coven-accent);
+  margin-top: 6px;
+}
+.coven-generated-files li {
+  display: grid;
+  gap: 5px;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--coven-line);
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.coven-generated-files span,
+.coven-generated-files p {
+  color: var(--coven-muted);
+}
+.coven-notices-note {
+  margin-top: 20px !important;
+}
+@media (max-width: 1100px) {
+  .coven-preview-layout {
+    grid-template-columns: minmax(0, 1fr) 310px;
+    gap: 16px;
+  }
+  .coven-explorer-title {
+    align-items: flex-start;
+  }
+  .coven-explorer-handoff {
+    align-items: flex-start;
+  }
+}
+@media (max-width: 900px) {
+  .coven-preview-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .coven-customize-log {
+    height: 310px;
+    min-height: 220px;
+  }
+  .coven-customize-form small {
+    max-width: none;
+  }
+  .coven-explorer-handoff {
+    flex-direction: column;
+    gap: 15px;
+  }
+  .coven-explorer-title {
+    flex-wrap: wrap;
+    gap: 18px;
+  }
+  .coven-explorer-section-heading {
+    flex-wrap: wrap;
+    gap: 14px;
+  }
+  .coven-source-layout {
+    grid-template-columns: 220px minmax(0, 1fr);
+  }
+}
+@media (max-width: 760px) {
+  .coven-explorer-title h1 {
+    font-size: clamp(38px, 9vw, 50px);
+  }
+  .coven-explorer-title p {
+    font-size: 13px;
+  }
+  .coven-explorer-tabs {
+    gap: 18px;
+  }
+  .coven-explorer-tabs > button {
+    font-size: 12px;
+  }
+  .coven-explorer-tabs > button svg {
+    display: none;
+  }
+  .coven-explorer-tabs {
+    gap: 13px;
+    justify-content: space-between;
+  }
+  .coven-explorer-tabs > button {
+    flex: 1 1 0;
+    white-space: normal;
+    text-align: center;
+  }
+  .coven-explorer-title .coven-download-control,
+  .coven-explorer-title .coven-download-control > button {
+    width: 100%;
+  }
+  .coven-explorer-handoff {
+    padding: 17px;
+  }
+  .coven-explorer-handoff .coven-download-control,
+  .coven-explorer-handoff .coven-download-control > button {
+    width: 100%;
+  }
+  .coven-explorer-section-heading h2 {
+    font-size: 20px;
+  }
+  .coven-preview-stage {
+    min-height: 480px;
+  }
+  .coven-preview-frame {
+    height: 520px;
+  }
+  .coven-preview-stage.is-device {
+    padding: 10px;
+  }
+  .coven-preview-frame.is-device {
+    height: 590px;
+  }
+  .coven-preview-placeholder {
+    min-height: 480px;
+  }
+  .coven-preview-toolbar {
+    padding: 9px;
+  }
+  .coven-device-controls > button {
+    padding: 7px;
+    font-size: 11px;
+    gap: 4px;
+  }
+  .coven-source-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .coven-source-files {
+    border-right: 0;
+    border-bottom: 1px solid var(--coven-line);
+  }
+  .coven-source-files nav {
+    max-height: 230px;
+  }
+  .coven-source-toolbar {
+    padding: 14px 12px;
+    align-items: flex-start;
+  }
+  .coven-source-toolbar h3 {
+    font-size: 11px;
+  }
+  .coven-source-code {
+    min-height: 280px;
+    max-height: 440px;
+  }
+  .coven-code-line-number {
+    width: 40px;
+    padding-right: 12px;
+  }
+  .coven-report-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .coven-report-panel {
+    padding: 20px;
+  }
+  .coven-source-repositories {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .coven-composition-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .coven-composition-summary > div {
+    padding: 16px;
+  }
+  .coven-composition-summary > div:nth-child(2) {
+    border-right: 0;
+  }
+  .coven-composition-summary > div:nth-child(-n + 2) {
+    border-bottom: 1px solid var(--coven-line);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .coven-report-details > summary > svg {
+    transition: none;
+  }
+}

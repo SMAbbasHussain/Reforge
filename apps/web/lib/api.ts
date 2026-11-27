@@ -92,6 +92,9 @@ export type StageInfo = {
   attempts?: number;
   error?: string;
   duration_ms?: number;
+  started_at?: string;
+  completed_at?: string;
+  failed_at?: string;
 };
 
 export type Build = {
@@ -135,6 +138,7 @@ export type EventRow = {
   type: string;
   payload: Record<string, unknown>;
   created_at: string | null;
+  build_id?: string | null;
 };
 
 export type ManifestFile = {
@@ -254,14 +258,22 @@ export class ApiError extends Error {
 
 type RequestOptions = { method?: string; body?: unknown };
 
-type ErrorEnvelope = { error?: { code?: string; message?: string; details?: unknown } };
+type ErrorEnvelope = {
+  error?: { code?: string; message?: string; details?: unknown };
+};
 
-async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+async function request<T>(
+  path: string,
+  options: RequestOptions = {},
+): Promise<T> {
   const response = await fetch(path, {
     method: options.method ?? "GET",
     credentials: "include",
     cache: "no-store",
-    headers: options.body === undefined ? undefined : { "Content-Type": "application/json" },
+    headers:
+      options.body === undefined
+        ? undefined
+        : { "Content-Type": "application/json" },
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
   });
   if (!response.ok) {
@@ -290,7 +302,11 @@ async function artifactBody(artifactId: string): Promise<Response> {
     cache: "no-store",
   });
   if (!response.ok) {
-    throw new ApiError(response.status, "artifact_unavailable", "artifact could not be read");
+    throw new ApiError(
+      response.status,
+      "artifact_unavailable",
+      "artifact could not be read",
+    );
   }
   return response;
 }
@@ -298,20 +314,30 @@ async function artifactBody(artifactId: string): Promise<Response> {
 export const api = {
   me: () => request<User>("/api/auth/me"),
   login: (email: string, password: string) =>
-    request<User>("/api/auth/login", { method: "POST", body: { email, password } }),
+    request<User>("/api/auth/login", {
+      method: "POST",
+      body: { email, password },
+    }),
   register: (email: string, password: string, display_name: string) =>
     request<User>("/api/auth/register", {
       method: "POST",
       body: { email, password, display_name },
     }),
-  logout: () => request<{ message: string }>("/api/auth/logout", { method: "POST" }),
+  logout: () =>
+    request<{ message: string }>("/api/auth/logout", { method: "POST" }),
 
   listProjects: () => request<Project[]>("/api/projects"),
   createProject: (name: string, description: string) =>
-    request<Project>("/api/projects", { method: "POST", body: { name, description } }),
-  getProject: (projectId: string) => request<Project>(`/api/projects/${projectId}`),
+    request<Project>("/api/projects", {
+      method: "POST",
+      body: { name, description },
+    }),
+  getProject: (projectId: string) =>
+    request<Project>(`/api/projects/${projectId}`),
   deleteProject: (projectId: string) =>
-    request<{ message: string }>(`/api/projects/${projectId}`, { method: "DELETE" }),
+    request<{ message: string }>(`/api/projects/${projectId}`, {
+      method: "DELETE",
+    }),
 
   listBlueprints: (projectId: string) =>
     request<BlueprintVersion[]>(`/api/projects/${projectId}/blueprints`),
@@ -320,7 +346,11 @@ export const api = {
       method: "PATCH",
       body: { document, created_by: "user" },
     }),
-  approveBlueprint: (blueprintId: string, decision: "granted" | "rejected", comment?: string) =>
+  approveBlueprint: (
+    blueprintId: string,
+    decision: "granted" | "rejected",
+    comment?: string,
+  ) =>
     request<Approval>(`/api/blueprints/${blueprintId}/approve`, {
       method: "POST",
       body: { decision, comment },
@@ -343,7 +373,11 @@ export const api = {
     ),
   listApprovals: (projectId: string) =>
     request<Approval[]>(`/api/projects/${projectId}/approvals`),
-  decideApproval: (approvalId: string, decision: "granted" | "rejected", comment?: string) =>
+  decideApproval: (
+    approvalId: string,
+    decision: "granted" | "rejected",
+    comment?: string,
+  ) =>
     request<Approval>(`/api/approvals/${approvalId}/decision`, {
       method: "POST",
       body: { decision, comment },
@@ -353,7 +387,8 @@ export const api = {
   replayEvents: (projectId: string) =>
     request<EventRow[]>(`/api/projects/${projectId}/events/replay`),
 
-  listBuilds: (projectId: string) => request<Build[]>(`/api/projects/${projectId}/builds`),
+  listBuilds: (projectId: string) =>
+    request<Build[]>(`/api/projects/${projectId}/builds`),
   getBuild: (buildId: string) => request<Build>(`/api/builds/${buildId}`),
   createBuild: (projectId: string, autoStart = true) =>
     request<Build>(`/api/projects/${projectId}/builds`, {
@@ -379,14 +414,21 @@ export const api = {
   previewInfo: (buildId: string) =>
     request<PreviewInfo>(`/api/builds/${buildId}/preview-info`),
   previewUrl: (buildId: string, rev?: number) =>
-    rev ? `/api/builds/${buildId}/preview?rev=${rev}` : `/api/builds/${buildId}/preview`,
-  previewChat: (buildId: string, message: string, history: PreviewChatMessage[]) =>
+    rev
+      ? `/api/builds/${buildId}/preview?rev=${rev}`
+      : `/api/builds/${buildId}/preview`,
+  previewChat: (
+    buildId: string,
+    message: string,
+    history: PreviewChatMessage[],
+  ) =>
     request<PreviewChatResponse>(`/api/builds/${buildId}/preview/chat`, {
       method: "POST",
       body: { message, history },
     }),
   codeDownloadUrl: (buildId: string) => `/api/builds/${buildId}/download/code`,
-  executableDownloadUrl: (buildId: string) => `/api/builds/${buildId}/download/executable`,
+  executableDownloadUrl: (buildId: string) =>
+    `/api/builds/${buildId}/download/executable`,
   launchEmulator: (buildId: string, platform?: string, deviceId?: string) =>
     request<EmulatorLaunchResult>(`/api/builds/${buildId}/emulator/launch`, {
       method: "POST",
