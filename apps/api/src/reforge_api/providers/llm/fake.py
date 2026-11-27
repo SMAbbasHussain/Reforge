@@ -180,6 +180,16 @@ class FakeLLMProvider:
             return self._decomposition(idea)
         if task == "architecture":
             return self._architecture(idea)
+        if task == "presentation":
+            return self._presentation(idea)
+        if task == "product_verification":
+            return {
+                "satisfied": True,
+                "alignment_score": 0.92,
+                "summary": "Deterministic offline verification: generated application matches blueprint requirements.",
+                "missing_features": [],
+                "mismatches": [],
+            }
         if task == "analysis":
             return self._analysis(idea)
         if task == "selection":
@@ -281,6 +291,11 @@ class FakeLLMProvider:
                 else []
             ),
         }
+
+    def _presentation(self, idea: str) -> dict[str, Any]:
+        from reforge_api.agents.planning import build_fallback_presentation
+
+        return build_fallback_presentation(idea=idea, requirements=[], modules=[])
 
     def _analysis(self, idea: str) -> dict[str, Any]:
         candidates = re.findall(r"[-*]\s+([\w./-]+\.\w+)", idea)

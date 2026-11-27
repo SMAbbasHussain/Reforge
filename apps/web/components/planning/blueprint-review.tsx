@@ -13,6 +13,7 @@ import {
   ShieldCheck,
   TriangleAlert,
 } from "lucide-react";
+import type { BlueprintPresentation } from "@/lib/api";
 import type { ProjectPlanning } from "./use-project-planning";
 import { formatProjectDate } from "@/lib/project-presentation";
 
@@ -30,6 +31,28 @@ export function BlueprintReview({ state }: { state: ProjectPlanning }) {
   const doc = current.document;
   const requirements = doc.requirements ?? [];
   const modules = doc.modules ?? [];
+  const presentation = (doc.metadata?.presentation ?? null) as BlueprintPresentation | null;
+  const originalIdea =
+    typeof doc.metadata?.idea === "string" ? doc.metadata.idea.trim() : "";
+  const userRepositories = Array.isArray(doc.metadata?.user_repositories)
+    ? doc.metadata.user_repositories.filter(
+        (item): item is string => typeof item === "string" && !!item.trim(),
+      )
+    : [];
+  const reviewHeading =
+    presentation?.review_heading || "Your blueprint, taking shape.";
+  const reviewSubheading =
+    presentation?.review_subheading ||
+    "Review what was understood before you give it the green light.";
+  const overviewHeading =
+    presentation?.overview_heading ||
+    presentation?.project_title ||
+    doc.project.name;
+  const overviewSummary =
+    presentation?.project_summary ||
+    doc.project.description ||
+    state.data!.project.description ||
+    "No description recorded in this blueprint.";
   const disabled =
     state.busy !== null || !!state.loadError || !!state.pendingBuild;
   function changeTab(event: KeyboardEvent<HTMLButtonElement>, index: number) {
@@ -57,8 +80,8 @@ export function BlueprintReview({ state }: { state: ProjectPlanning }) {
     >
       <div className="coven-panel-heading">
         <div>
-          <h2 id="blueprint-title">Your blueprint, taking shape.</h2>
-          <p>Review what was understood before you give it the green light.</p>
+          <h2 id="blueprint-title">{reviewHeading}</h2>
+          <p>{reviewSubheading}</p>
         </div>
         <span className="coven-status neutral">Version {current.version}</span>
       </div>
@@ -98,12 +121,18 @@ export function BlueprintReview({ state }: { state: ProjectPlanning }) {
             <div className="coven-plan-summary">
               <FileText size={26} strokeWidth={1.5} aria-hidden="true" />
               <div>
-                <h3>{doc.project.name}</h3>
-                <p>
-                  {doc.project.description ||
-                    state.data!.project.description ||
-                    "No description recorded in this blueprint."}
-                </p>
+                <h3>{overviewHeading}</h3>
+                <p>{overviewSummary}</p>
+                {originalIdea &&
+                  originalIdea.toLowerCase() !== overviewSummary.toLowerCase() && (
+                    <details className="coven-original-idea">
+                      <summary>
+                        Original prompt{" "}
+                        <ChevronDown size={13} aria-hidden="true" />
+                      </summary>
+                      <p>{originalIdea}</p>
+                    </details>
+                  )}
               </div>
             </div>
             <dl className="coven-plan-facts">
@@ -126,8 +155,31 @@ export function BlueprintReview({ state }: { state: ProjectPlanning }) {
                 <dd>{doc.target_license}</dd>
               </div>
             </dl>
+            {!!userRepositories.length && (
+              <div className="coven-plan-user-repos">
+                <h3>
+                  <GitBranch size={16} aria-hidden="true" />
+                  Reference repositories ({userRepositories.length})
+                </h3>
+                <p>
+                  These links will be inspected during discovery and integrated
+                  where they fit.
+                </p>
+                <ul>
+                  {userRepositories.map((url) => (
+                    <li key={url}>
+                      <a href={url} target="_blank" rel="noreferrer">
+                        {url}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             <div className="coven-plan-questions">
-              <h3>Questions to consider</h3>
+              <h3>
+                {presentation?.questions_heading || "Questions to consider"}
+              </h3>
               {doc.open_questions?.length ? (
                 <ul>
                   {doc.open_questions.map((item) => (
@@ -157,7 +209,7 @@ export function BlueprintReview({ state }: { state: ProjectPlanning }) {
               <div className="coven-plan-risks">
                 <h3>
                   <TriangleAlert size={17} aria-hidden="true" />
-                  Risks to review
+                  {presentation?.risks_heading || "Risks to review"}
                 </h3>
                 <ul>
                   {doc.risks.map((risk) => (
@@ -172,57 +224,85 @@ export function BlueprintReview({ state }: { state: ProjectPlanning }) {
             )}
           </>
         )}
-        {tab === "requirements" &&
-          (requirements.length ? (
-            <ol className="coven-requirement-list">
-              {requirements.map((requirement, index) => (
-                <li key={requirement.id}>
-                  <span className="coven-requirement-number">
-                    {String(index + 1).padStart(2, "0")}
-                  </span>
-                  <div>
-                    <div className="coven-requirement-meta">
-                      <span>
-                        {(requirement.type || "functional").replaceAll(
-                          "_",
-                          " ",
-                        )}
-                      </span>
-                      <span>
-                        {requirement.priority || "No priority specified"}
-                      </span>
-                      {typeof requirement.confidence === "number" && (
+        {tab === "requirements" && (
+          <>
+            {(presentation?.requirements_heading ||
+              presentation?.requirements_subheading) && (
+              <div className="coven-tab-intro">
+                {presentation.requirements_heading && (
+                  <h3>{presentation.requirements_heading}</h3>
+                )}
+                {presentation.requirements_subheading && (
+                  <p>{presentation.requirements_subheading}</p>
+                )}
+              </div>
+            )}
+            {requirements.length ? (
+              <ol className="coven-requirement-list">
+                {requirements.map((requirement, index) => (
+                  <li key={requirement.id}>
+                    <span className="coven-requirement-number">
+                      {String(index + 1).padStart(2, "0")}
+                    </span>
+                    <div>
+                      <div className="coven-requirement-meta">
                         <span>
-                          {Math.round(requirement.confidence * 100)}% confidence
+                          {(requirement.type || "functional").replaceAll(
+                            "_",
+                            " ",
+                          )}
                         </span>
+                        <span>
+                          {requirement.priority || "No priority specified"}
+                        </span>
+                        {typeof requirement.confidence === "number" && (
+                          <span>
+                            {Math.round(requirement.confidence * 100)}%
+                            confidence
+                          </span>
+                        )}
+                      </div>
+                      <h3>{requirement.statement}</h3>
+                      {!!requirement.acceptance_criteria?.length && (
+                        <details>
+                          <summary>
+                            Acceptance criteria{" "}
+                            <ChevronDown size={14} aria-hidden="true" />
+                          </summary>
+                          <ul>
+                            {requirement.acceptance_criteria.map(
+                              (criterion) => (
+                                <li key={criterion.id}>
+                                  <Check size={14} aria-hidden="true" />
+                                  {criterion.statement}
+                                </li>
+                              ),
+                            )}
+                          </ul>
+                        </details>
                       )}
                     </div>
-                    <h3>{requirement.statement}</h3>
-                    {!!requirement.acceptance_criteria?.length && (
-                      <details>
-                        <summary>
-                          Acceptance criteria{" "}
-                          <ChevronDown size={14} aria-hidden="true" />
-                        </summary>
-                        <ul>
-                          {requirement.acceptance_criteria.map((criterion) => (
-                            <li key={criterion.id}>
-                              <Check size={14} aria-hidden="true" />
-                              {criterion.statement}
-                            </li>
-                          ))}
-                        </ul>
-                      </details>
-                    )}
-                  </div>
-                </li>
-              ))}
-            </ol>
-          ) : (
-            <p>No requirements recorded in this version.</p>
-          ))}
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p>No requirements recorded in this version.</p>
+            )}
+          </>
+        )}
         {tab === "modules" && (
           <>
+            {(presentation?.modules_heading ||
+              presentation?.modules_subheading) && (
+              <div className="coven-tab-intro">
+                {presentation.modules_heading && (
+                  <h3>{presentation.modules_heading}</h3>
+                )}
+                {presentation.modules_subheading && (
+                  <p>{presentation.modules_subheading}</p>
+                )}
+              </div>
+            )}
             <div className="coven-module-list">
               {modules.map((module) => (
                 <article key={module.id}>

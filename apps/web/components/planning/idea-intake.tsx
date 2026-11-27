@@ -5,11 +5,14 @@ import { useRef, useState } from "react";
 import {
   ArrowRight,
   FileText,
+  GitBranch,
   Lightbulb,
   LoaderCircle,
+  Plus,
   ShieldCheck,
   Sparkles,
   Undo2,
+  X,
 } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import type { ProjectPlanning } from "./use-project-planning";
@@ -31,11 +34,38 @@ const examples = [
 
 export function IdeaIntake({ state }: { state: ProjectPlanning }) {
   const [previousIdea, setPreviousIdea] = useState<string | null>(null);
+  const [repoDraft, setRepoDraft] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);
   const reducedMotion = useReducedMotion();
   const disabled =
     state.busy !== null || !!state.loadError || !!state.pendingBuild;
   const generating = state.busy === "plan";
+
+  function addRepoLinks(raw: string) {
+    const pieces = raw
+      .split(/[\n,\s]+/)
+      .map((item) => item.trim())
+      .filter(Boolean);
+    if (!pieces.length) return;
+    const existing = new Set(state.repoUrls.map((url) => url.toLowerCase()));
+    const next = [...state.repoUrls];
+    for (const item of pieces) {
+      if (next.length >= 20) break;
+      const normalized = /^[^/\s]+\/[^/\s]+$/.test(item)
+        ? `https://github.com/${item}`
+        : item;
+      if (!existing.has(normalized.toLowerCase())) {
+        existing.add(normalized.toLowerCase());
+        next.push(normalized);
+      }
+    }
+    state.setRepoUrls(next);
+    setRepoDraft("");
+  }
+
+  function removeRepoLink(url: string) {
+    state.setRepoUrls(state.repoUrls.filter((item) => item !== url));
+  }
   return (
     <div className="coven-idea-layout">
       <section
@@ -119,6 +149,59 @@ export function IdeaIntake({ state }: { state: ProjectPlanning }) {
               </button>
             </div>
           )}
+          <div className="coven-user-repos">
+            <label className="coven-field-label" htmlFor="user-repo-link">
+              Reference repositories <span>Optional</span>
+            </label>
+            <p className="coven-user-repos-help">
+              Have GitHub repositories you’d like Reforge to consider? Add their
+              links—usable components will be integrated into matching modules,
+              and anything unsuitable will be listed with a reason.
+            </p>
+            <div className="coven-user-repos-input-row">
+              <input
+                id="user-repo-link"
+                type="text"
+                value={repoDraft}
+                disabled={disabled}
+                placeholder="https://github.com/owner/repo or owner/repo"
+                onChange={(event) => setRepoDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    addRepoLinks(repoDraft);
+                  }
+                }}
+              />
+              <button
+                type="button"
+                className="coven-secondary-button"
+                disabled={disabled || !repoDraft.trim()}
+                onClick={() => addRepoLinks(repoDraft)}
+              >
+                <Plus size={15} aria-hidden="true" />
+                Add repo
+              </button>
+            </div>
+            {!!state.repoUrls.length && (
+              <ul className="coven-user-repo-chips" aria-label="Added repositories">
+                {state.repoUrls.map((url) => (
+                  <li key={url}>
+                    <GitBranch size={13} aria-hidden="true" />
+                    <span>{url}</span>
+                    <button
+                      type="button"
+                      disabled={disabled}
+                      aria-label={`Remove ${url}`}
+                      onClick={() => removeRepoLink(url)}
+                    >
+                      <X size={13} aria-hidden="true" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
           {state.current && (
             <div className="coven-version-note">
               <FileText size={18} aria-hidden="true" />

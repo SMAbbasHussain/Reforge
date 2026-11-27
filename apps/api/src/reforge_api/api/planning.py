@@ -23,6 +23,7 @@ async def start_planning(
         project,
         idea=payload.idea,
         constraints=payload.constraints,
+        repository_urls=payload.repository_urls,
     )
     document = (version.document if version else {}) or {}
     return PlanningResultOut(

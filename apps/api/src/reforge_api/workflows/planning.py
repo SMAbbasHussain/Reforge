@@ -13,7 +13,12 @@ from reforge_observability import bind_context, get_logger
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from reforge_api.agents.base import finish_task, start_task
-from reforge_api.agents.planning import PlanningAgent, derive_questions, infer_project_name
+from reforge_api.agents.planning import (
+    PlanningAgent,
+    derive_questions,
+    infer_project_name,
+    normalize_repository_urls,
+)
 from reforge_api.domain.artifacts import put_artifact
 from reforge_api.domain.blueprints import create_version
 from reforge_api.domain.enums import AgentType, ProjectStatus, WorkflowKind, WorkflowStatus
@@ -39,6 +44,7 @@ async def run_planning(
     *,
     idea: str | None = None,
     constraints: dict[str, str] | None = None,
+    repository_urls: list[str] | None = None,
     resume_workflow_id: str | None = None,
 ) -> tuple[Workflow, BlueprintVersion | None]:
     """Run or resume a planning workflow and return the resulting blueprint version."""
@@ -69,6 +75,7 @@ async def run_planning(
         state = {
             "idea": (idea or project.description or "").strip(),
             "constraints": planning_constraints,
+            "user_repositories": normalize_repository_urls(repository_urls),
             "completed": [],
         }
         if not project.description and idea:
@@ -101,10 +108,12 @@ async def run_planning(
             for key in (
                 "idea",
                 "constraints",
+                "user_repositories",
                 "requirements",
                 "modules",
                 "module_dependencies",
                 "architecture",
+                "presentation",
                 "risks",
                 "questions",
                 "blueprint",
@@ -233,6 +242,11 @@ async def run_planning(
             agent_type=AgentType.PLANNING,
             task_type="blueprint_synthesis",
         )
+        presentation = await agent.presentation(
+            idea=str(current["idea"]),
+            requirements=current.get("requirements") or [],
+            modules=current.get("modules") or [],
+        )
         document = agent.assemble(
             idea=str(current["idea"]),
             constraints=dict(current.get("constraints") or {}),
@@ -241,6 +255,8 @@ async def run_planning(
             dependencies=current.get("module_dependencies") or [],
             architecture=current.get("architecture") or {},
             questions=current.get("questions") or [],
+            presentation=presentation,
+            user_repositories=current.get("user_repositories") or [],
         )
         blueprint = validate_blueprint(document)
         artifact = await put_artifact(
@@ -251,7 +267,10 @@ async def run_planning(
             created_by_task_id=task.id,
         )
         await finish_task(db, task, result_artifact_id=artifact.id)
-        return {"blueprint": blueprint.model_dump(mode="json")}
+        return {
+            "presentation": presentation,
+            "blueprint": blueprint.model_dump(mode="json"),
+        }
 
     async def node_record(current: dict[str, Any]) -> dict[str, Any]:
         document = current.get("blueprint")

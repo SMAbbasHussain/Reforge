@@ -33,6 +33,7 @@ export function useProjectPlanning(projectId: string) {
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [idea, setIdea] = useState("");
+  const [repoUrls, setRepoUrls] = useState<string[]>([]);
   const [editor, setEditor] = useState("");
   const [comment, setComment] = useState("");
   const [createdBuild, setCreatedBuild] = useState<Build | null>(null);
@@ -80,6 +81,14 @@ export function useProjectPlanning(projectId: string) {
               project.description ||
               "",
       );
+      const savedRepos = savedBlueprint?.document.metadata?.user_repositories;
+      if (Array.isArray(savedRepos)) {
+        setRepoUrls(
+          savedRepos.filter(
+            (item): item is string => typeof item === "string" && !!item.trim(),
+          ),
+        );
+      }
       initialized.current = true;
     }
     setLoadError("");
@@ -170,7 +179,7 @@ export function useProjectPlanning(projectId: string) {
         throw new Error(
           "Describe your idea in at least 3 characters before generating a blueprint.",
         );
-      const result = await api.startPlanning(projectId, idea.trim());
+      const result = await api.startPlanning(projectId, idea.trim(), repoUrls);
       if (!result.blueprint_version_id)
         throw new Error(
           "Planning finished without a blueprint. Your idea is still here; try again.",
@@ -243,6 +252,8 @@ export function useProjectPlanning(projectId: string) {
     busy,
     idea,
     setIdea,
+    repoUrls,
+    setRepoUrls,
     editor,
     setEditor,
     comment,

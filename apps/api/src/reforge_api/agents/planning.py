@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import json
 import re
 from typing import Any
 
@@ -149,11 +151,114 @@ def slugify(value: str) -> str:
     return slug or "module"
 
 
+_FILLER_PREFIX_RE = re.compile(
+    r"^(?:"
+    r"(?:hi|hello|hey|please|ok|okay|so|well)[,!\s]+|"
+    r"(?:it'?s|its|this\s+is)\s+for\s+(?:me|us|my\s+\w+)[,.\s]*|"
+    r"(?:i|we)\s+(?:want|would\s+like|need|'d\s+like)(?:\s+to)?\s+(?:build|make|create|have|develop|design)?\s*|"
+    r"(?:please\s+)?(?:build|make|create|develop|design)\s+(?:me\s+|us\s+)?|"
+    r"(?:a|an|the|some|simple|basic|small|quick|new)\s+"
+    r")+",
+    re.IGNORECASE,
+)
+
+_CLAUSE_SPLIT_RE = re.compile(
+    r"\b(?:where|that\s+lets|that\s+allows|which|so\s+that|in\s+which|featuring)\b|[.!?\n;]",
+    re.IGNORECASE,
+)
+
+
+def normalize_repository_urls(raw_urls: list[str] | None) -> list[str]:
+    """Clean and deduplicate user-provided repository links (GitHub URLs, owner/repo, or fixture URLs)."""
+    cleaned: list[str] = []
+    seen: set[str] = set()
+    for raw in raw_urls or []:
+        value = str(raw or "").strip()
+        if not value:
+            continue
+        # Normalize bare github.com/owner/repo -> https://github.com/owner/repo
+        if re.match(r"^(?:www\.)?github\.com/", value, re.IGNORECASE):
+            value = "https://" + value
+        elif re.match(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", value):
+            value = f"https://github.com/{value}"
+        # Strip trailing .git or slash
+        value = re.sub(r"\.git/?$", "", value.rstrip("/"))
+        key = value.lower()
+        if key not in seen:
+            seen.add(key)
+            cleaned.append(value)
+    return cleaned[:20]
+
+
 def infer_project_name(idea: str) -> str:
-    words = re.findall(r"[A-Za-z0-9]+", idea)
+    """Derive a clean, product-style title from a casual user prompt."""
+    text = re.sub(r"\s+", " ", (idea or "").strip())
+    stripped = _FILLER_PREFIX_RE.sub("", text).strip(" ,.-:")
+    candidate = stripped or text
+    # Stop before explanatory clauses like "where the snake moves..."
+    head = _CLAUSE_SPLIT_RE.split(candidate, maxsplit=1)[0].strip(" ,.-:")
+    if len(re.findall(r"[A-Za-z0-9]+", head)) >= 2:
+        candidate = head
+    words = re.findall(r"[A-Za-z0-9]+", candidate)
     if not words:
         return "Reforged Application"
-    return " ".join(word.capitalize() for word in words[:6])
+    # Avoid leaving a dangling preposition/conjunction at the end
+    stop_tail = {"with", "for", "and", "or", "using", "in", "on", "of", "to", "a", "an", "the"}
+    chosen = words[:5]
+    while len(chosen) > 2 and chosen[-1].lower() in stop_tail:
+        chosen.pop()
+    return " ".join(word.capitalize() for word in chosen)
+
+
+def _summarize_idea(idea: str, title: str, modules: list[dict[str, Any]]) -> str:
+    """Produce a polished, non-verbatim summary when the LLM is offline or unavailable."""
+    cleaned = re.sub(r"\s+", " ", (idea or "").strip())
+    core = _FILLER_PREFIX_RE.sub("", cleaned).strip(" ,.")
+    if not core:
+        core = title
+    core_sentence = core[0].upper() + core[1:]
+    if not core_sentence.endswith("."):
+        core_sentence += "."
+    module_names = [str(m.get("name") or "").strip() for m in modules if m.get("name")][:4]
+    if module_names:
+        joined = ", ".join(module_names[:-1]) + (
+            f" and {module_names[-1]}" if len(module_names) > 1 else module_names[0]
+        )
+        return f"A {title} designed to deliver {core[0].lower() + core[1:].rstrip('.')}, structured around {joined}."
+    return f"A {title} delivering: {core_sentence}"
+
+
+def build_fallback_presentation(
+    *,
+    idea: str,
+    requirements: list[dict[str, Any]],
+    modules: list[dict[str, Any]],
+) -> dict[str, str]:
+    """Deterministic domain-adapted headings and subheadings for the Blueprint Review tab."""
+    title = infer_project_name(idea)
+    summary = _summarize_idea(idea, title, modules)
+    req_count = len(requirements)
+    mod_count = len(modules)
+    module_names = [str(m.get("name") or "").strip() for m in modules if m.get("name")][:3]
+    module_preview = ", ".join(module_names) if module_names else "modular components"
+    return {
+        "project_title": title,
+        "project_summary": summary,
+        "review_heading": f"{title} Blueprint",
+        "review_subheading": (
+            f"Structured plan covering {req_count} requirements across {mod_count} modules "
+            f"({module_preview}) — review before approving the build."
+            if req_count and mod_count
+            else f"Structured plan for {title} — review the architecture and scope before building."
+        ),
+        "overview_heading": f"About {title}",
+        "requirements_heading": f"{title} Requirements",
+        "requirements_subheading": "Core behaviors, constraints, and acceptance criteria derived from your idea.",
+        "modules_heading": f"{title} Architecture & Modules",
+        "modules_subheading": "Independent building blocks and how each will be composed into the final app.",
+        "questions_heading": f"Key Decisions for {title}",
+        "risks_heading": f"Technical Considerations for {title}",
+    }
 
 
 def _fallback_requirements(idea: str) -> list[dict[str, Any]]:
@@ -480,6 +585,64 @@ class PlanningAgent:
             "open_questions": open_questions,
         }
 
+    async def presentation(
+        self,
+        *,
+        idea: str,
+        requirements: list[dict[str, Any]],
+        modules: list[dict[str, Any]],
+    ) -> dict[str, str]:
+        """Generate polished product title, summary, and Review-tab headings via AI."""
+        fallback = build_fallback_presentation(
+            idea=idea, requirements=requirements, modules=modules
+        )
+        if getattr(self.llm, "name", "fake") == "fake":
+            return fallback
+        try:
+            req_preview = [str(r.get("statement") or "") for r in requirements[:8]]
+            mod_preview = [
+                {"name": m.get("name"), "purpose": m.get("purpose")} for m in modules[:8]
+            ]
+            payload = await asyncio.wait_for(
+                self.llm.complete_json(
+                    task="presentation",
+                    system=(
+                        "You are Reforge's Product Editor. Given a user's rough product idea, "
+                        "requirements, and decomposed modules, write crisp, polished, product-grade "
+                        "titles, summaries, and UI headings/subheadings tailored to the specific "
+                        "domain. NEVER copy-paste the user's raw prompt or conversational filler "
+                        "like 'its for me I want a...'. Return a JSON object with string fields: "
+                        "project_title (2-5 words), project_summary (1-2 clean sentences), "
+                        "review_heading, review_subheading, overview_heading, requirements_heading, "
+                        "requirements_subheading, modules_heading, modules_subheading, "
+                        "questions_heading, risks_heading."
+                    ),
+                    user=json.dumps(
+                        {
+                            "raw_user_idea": idea[:2000],
+                            "requirements": req_preview,
+                            "modules": mod_preview,
+                        },
+                        indent=2,
+                    ),
+                    schema_hint={key: "string" for key in fallback},
+                    max_tokens=1024,
+                ),
+                timeout=45.0,
+            )
+            merged: dict[str, str] = {}
+            for key, default_val in fallback.items():
+                raw_val = str(payload.get(key) or "").strip()
+                # Guard against echoing raw conversational prompt verbatim
+                if raw_val and raw_val.lower() != idea.strip().lower():
+                    merged[key] = raw_val[:260 if "summary" in key or "subheading" in key else 120]
+                else:
+                    merged[key] = default_val
+            return merged
+        except (TimeoutError, LLMProviderError, ValueError, TypeError) as exc:
+            log.warning("presentation_llm_failed", error=str(exc) or type(exc).__name__)
+            return fallback
+
     def assemble(
         self,
         *,
@@ -490,6 +653,8 @@ class PlanningAgent:
         dependencies: list[dict[str, Any]],
         architecture: dict[str, Any],
         questions: list[dict[str, Any]],
+        presentation: dict[str, str] | None = None,
+        user_repositories: list[str] | None = None,
     ) -> dict[str, Any]:
         targets = ["web"]
         if "mobile" in idea.lower():
@@ -497,11 +662,17 @@ class PlanningAgent:
         if "desktop" in idea.lower():
             targets.append("desktop")
         data_models = list(architecture.get("data_models", []))
+        resolved_presentation = presentation or build_fallback_presentation(
+            idea=idea, requirements=requirements, modules=modules
+        )
+        normalized_repos = normalize_repository_urls(user_repositories)
         return {
             "schema_version": "1.1",
             "project": {
-                "name": infer_project_name(idea),
-                "description": idea.strip()[:2000],
+                "name": resolved_presentation.get("project_title") or infer_project_name(idea),
+                "description": (
+                    resolved_presentation.get("project_summary") or idea.strip()
+                )[:2000],
                 "targets": targets,
                 "constraints": constraints,
             },
@@ -527,5 +698,10 @@ class PlanningAgent:
             "open_questions": (architecture.get("open_questions", []) + list(questions))[
                 :MAX_CLARIFICATION_QUESTIONS
             ],
-            "metadata": {"idea": idea, "generated_by": "planning-agent"},
+            "metadata": {
+                "idea": idea,
+                "generated_by": "planning-agent",
+                "presentation": resolved_presentation,
+                "user_repositories": normalized_repos,
+            },
         }

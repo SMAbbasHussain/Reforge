@@ -60,6 +60,7 @@ class ProjectOut(_Out):
 class PlanningStartRequest(BaseModel):
     idea: str = Field(min_length=3, max_length=20000)
     constraints: dict[str, str] = Field(default_factory=dict)
+    repository_urls: list[str] = Field(default_factory=list, max_length=20)
 
 
 class BlueprintCreateRequest(BaseModel):
@@ -100,6 +101,7 @@ class ApprovalDecisionRequest(BaseModel):
 class DiscoveryRequest(BaseModel):
     max_candidates_per_module: int | None = None
     language: str | None = None
+    repository_urls: list[str] | None = None
 
 
 class RepositoryOut(_Out):

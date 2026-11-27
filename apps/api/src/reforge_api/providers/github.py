@@ -11,11 +11,13 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import re
 import time
 from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
+from urllib.parse import urlparse
 
 import httpx
 from reforge_observability import get_logger
@@ -31,6 +33,27 @@ from reforge_api.shared.time import utcnow
 log = get_logger(__name__)
 
 CACHE_TTL = timedelta(hours=6)
+
+_OWNER_REPO_RE = re.compile(r"^([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)$")
+
+
+def parse_repository_url(url: str) -> tuple[str, str] | None:
+    """Extract ``(owner, name)`` from a GitHub URL, ``owner/repo``, or fixture URL."""
+    raw = (url or "").strip().rstrip("/")
+    if not raw:
+        return None
+    direct = _OWNER_REPO_RE.match(raw)
+    if direct:
+        return direct.group(1), re.sub(r"\.git$", "", direct.group(2))
+    candidate = raw if "://" in raw else f"https://{raw}"
+    parsed = urlparse(candidate)
+    parts = [part for part in parsed.path.split("/") if part]
+    if len(parts) >= 2:
+        owner = parts[0]
+        name = re.sub(r"\.git$", "", parts[1])
+        if owner and name:
+            return owner, name
+    return None
 
 
 @dataclass
@@ -272,6 +295,22 @@ class GitHubProvider:
         payload = await self._get(f"/repositories/{repository_id}", db=db, project_id=project_id)
         return self._normalize(payload)
 
+    async def get_repository_by_url(
+        self, url: str, *, db: AsyncSession | None = None, project_id: str | None = None
+    ) -> RepositoryMetadata:
+        parsed = parse_repository_url(url)
+        if parsed is None:
+            raise ProviderError(f"invalid repository link: {url}")
+        host = urlparse(url if "://" in url else f"https://{url}").netloc.lower()
+        if host and host not in {"github.com", "www.github.com"} and "/" in url:
+            if not _OWNER_REPO_RE.match(url.strip()):
+                raise ProviderError(
+                    f"only GitHub repository links are supported in live mode (got host '{host}')"
+                )
+        owner, name = parsed
+        payload = await self._get(f"/repos/{owner}/{name}", db=db, project_id=project_id)
+        return self._normalize(payload)
+
     async def get_commit(
         self, repository_id: str, ref: str, *, db: AsyncSession | None = None
     ) -> CommitMetadata:
@@ -431,6 +470,29 @@ class FixtureRepositoryProvider:
         if meta is None:
             raise ProviderError(f"unknown fixture repository: {repository_id}")
         return meta
+
+    async def get_repository_by_url(
+        self, url: str, *, db: AsyncSession | None = None, project_id: str | None = None
+    ) -> RepositoryMetadata:
+        cleaned = (url or "").strip().rstrip("/").lower()
+        parsed = parse_repository_url(url)
+        seen: set[str] = set()
+        for meta in self._index.values():
+            if meta.provider_repository_id in seen:
+                continue
+            seen.add(meta.provider_repository_id)
+            if meta.canonical_url.rstrip("/").lower() == cleaned:
+                return meta
+            if parsed is not None:
+                owner, name = parsed
+                if (
+                    meta.name.lower() == name.lower()
+                    and (meta.owner.lower() == owner.lower() or owner.lower() in {"fixtures", "github.com"})
+                ):
+                    return meta
+                if meta.name.lower() == name.lower() or str(meta.raw.get("directory", "")).lower() == name.lower():
+                    return meta
+        raise ProviderError(f"repository not found: {url}")
 
     async def get_commit(
         self, repository_id: str, ref: str, *, db: AsyncSession | None = None

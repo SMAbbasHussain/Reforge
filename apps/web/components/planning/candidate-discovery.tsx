@@ -2,27 +2,122 @@
 
 import { useMemo, useState } from "react";
 import {
+  Boxes,
+  Check,
   ChevronDown,
+  CircleAlert,
   ExternalLink,
+  FileCode2,
   GitFork,
   LoaderCircle,
   Search,
+  Sparkles,
   Star,
 } from "lucide-react";
+import type { Candidate } from "@/lib/api";
 import type { ProjectPlanning } from "./use-project-planning";
+
+type DecisionFilter =
+  | "all"
+  | "selected"
+  | "user"
+  | "shortlisted"
+  | "rejected";
+
+function stringList(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((item): item is string => typeof item === "string" && !!item.trim());
+}
+
+function evidenceText(evidence: Record<string, unknown>, key: string): string {
+  const val = evidence[key];
+  return typeof val === "string" ? val.trim() : "";
+}
+
+function usageFilesFor(candidate: Candidate): string[] {
+  const used = stringList(candidate.evidence.used_files);
+  if (used.length) return used;
+  const entries = stringList(candidate.evidence.entry_files);
+  if (entries.length) return entries;
+  return stringList(candidate.evidence.files_inspected).filter(
+    (path) => path !== "package.json" && path !== "README.md",
+  );
+}
+
+function whyTextFor(candidate: Candidate): string {
+  return (
+    evidenceText(candidate.evidence, "why_selected") ||
+    candidate.decision_reason ||
+    ""
+  );
+}
+
+function rejectionTextFor(candidate: Candidate): string {
+  const direct =
+    evidenceText(candidate.evidence, "rejection_reason") ||
+    candidate.decision_reason;
+  if (direct) return direct;
+  const reasons = stringList(candidate.evidence.inspection_reasons);
+  if (reasons.length) return `Rejected: ${reasons.join("; ")}.`;
+  return "Rejected: lower fit or did not meet eligibility criteria for this module.";
+}
 
 export function CandidateDiscovery({ state }: { state: ProjectPlanning }) {
   const [search, setSearch] = useState("");
-  const candidates = useMemo(
-    () =>
-      state.data!.candidates.filter((candidate) =>
-        `${candidate.repository.owner}/${candidate.repository.name} ${candidate.module_id} ${candidate.decision}`
-          .toLowerCase()
-          .includes(search.trim().toLowerCase()),
-      ),
-    [state.data, search],
-  );
+  const [filter, setFilter] = useState<DecisionFilter>("all");
+  const allCandidates = state.data!.candidates;
   const modules = state.current!.document.modules ?? [];
+  const moduleName = (moduleId: string) =>
+    modules.find((module) => module.id === moduleId)?.name || moduleId;
+
+  const selectedCandidates = useMemo(
+    () =>
+      allCandidates.filter(
+        (candidate) =>
+          candidate.decision === "selected" ||
+          (candidate.decision !== "rejected" &&
+            candidate.evidence.clone_approved === true),
+      ),
+    [allCandidates],
+  );
+
+  const counts = useMemo(() => {
+    const selected = allCandidates.filter(
+      (c) => c.decision === "selected",
+    ).length;
+    const user = allCandidates.filter(
+      (c) => c.evidence.user_supplied === true,
+    ).length;
+    const shortlisted = allCandidates.filter((c) =>
+      ["shortlisted", "needs_review"].includes(c.decision),
+    ).length;
+    const rejected = allCandidates.filter(
+      (c) => c.decision === "rejected",
+    ).length;
+    return { all: allCandidates.length, selected, user, shortlisted, rejected };
+  }, [allCandidates]);
+
+  const candidates = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return allCandidates.filter((candidate) => {
+      if (filter === "selected" && candidate.decision !== "selected")
+        return false;
+      if (filter === "user" && candidate.evidence.user_supplied !== true)
+        return false;
+      if (
+        filter === "shortlisted" &&
+        !["shortlisted", "needs_review"].includes(candidate.decision)
+      )
+        return false;
+      if (filter === "rejected" && candidate.decision !== "rejected")
+        return false;
+      if (!query) return true;
+      return `${candidate.repository.owner}/${candidate.repository.name} ${candidate.module_id} ${moduleName(candidate.module_id)} ${candidate.decision} ${candidate.decision_reason}`
+        .toLowerCase()
+        .includes(query);
+    });
+  }, [allCandidates, filter, search, modules]); // eslint-disable-line react-hooks/exhaustive-deps
+
   return (
     <section
       className="coven-planning-panel coven-discovery-panel"
@@ -32,8 +127,8 @@ export function CandidateDiscovery({ state }: { state: ProjectPlanning }) {
         <div>
           <h2 id="discovery-title">Find the right building blocks.</h2>
           <p>
-            Compare repository candidates and inspect the evidence behind each
-            match.
+            See which repositories were chosen for each module, what was used
+            from them, and why other candidates were rejected.
           </p>
         </div>
         <button
@@ -53,10 +148,132 @@ export function CandidateDiscovery({ state }: { state: ProjectPlanning }) {
         </button>
       </div>
       <p className="coven-discovery-note">
-        Discovery evaluates candidates for blueprint v{state.current!.version}.
-        It does not start a build. The list below contains saved candidates for
-        this project.
+        Discovery evaluates open-source repositories (and any reference links
+        you supplied during planning) for blueprint v{state.current!.version}.
       </p>
+
+      {selectedCandidates.length > 0 && (
+        <div
+          className="coven-selected-summary"
+          aria-labelledby="selected-repos-heading"
+        >
+          <div className="coven-selected-summary-head">
+            <h3 id="selected-repos-heading">
+              <Sparkles size={16} aria-hidden="true" />
+              {counts.selected > 0
+                ? `Selected repositories (${counts.selected})`
+                : `Top recommended matches (${selectedCandidates.length})`}
+            </h3>
+            <span>Mapped per blueprint module</span>
+          </div>
+          <div className="coven-selected-grid">
+            {selectedCandidates.map((candidate) => {
+              const files = usageFilesFor(candidate);
+              const usage =
+                evidenceText(candidate.evidence, "usage_summary") ||
+                evidenceText(candidate.evidence, "planned_usage");
+              const strategy = evidenceText(
+                candidate.evidence,
+                "composition_strategy",
+              );
+              const isUserRepo = candidate.evidence.user_supplied === true;
+              return (
+                <article
+                  key={`sel-${candidate.id}`}
+                  className="coven-selected-card"
+                >
+                  <div className="coven-selected-card-top">
+                    <span className="coven-module-pill">
+                      <Boxes size={13} aria-hidden="true" />
+                      {moduleName(candidate.module_id)}
+                    </span>
+                    <div className="coven-selected-badges">
+                      {isUserRepo && (
+                        <span className="coven-status accent">Your repo</span>
+                      )}
+                      {strategy && (
+                        <span className="coven-status neutral">
+                          {strategy.replaceAll("_", " ")}
+                        </span>
+                      )}
+                      <span className="coven-status success">
+                        {candidate.decision === "selected"
+                          ? "Selected"
+                          : "Finalist"}
+                      </span>
+                    </div>
+                  </div>
+                  <h4>
+                    <a
+                      href={candidate.repository.canonical_url}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      {candidate.repository.owner}/{candidate.repository.name}
+                      <ExternalLink size={13} aria-label="opens in a new tab" />
+                    </a>
+                  </h4>
+                  <dl className="coven-selected-reasons">
+                    <div>
+                      <dt>Why chosen</dt>
+                      <dd>{whyTextFor(candidate)}</dd>
+                    </div>
+                    <div>
+                      <dt>
+                        {candidate.decision === "selected"
+                          ? "What was used"
+                          : "Planned usage"}
+                      </dt>
+                      <dd>
+                        {usage || "Source closure & canonical adapter."}
+                        {!!files.length && (
+                          <ul className="coven-used-files">
+                            {files.slice(0, 6).map((path) => (
+                              <li key={path}>
+                                <FileCode2 size={12} aria-hidden="true" />
+                                <code>{path}</code>
+                              </li>
+                            ))}
+                            {files.length > 6 && (
+                              <li>+{files.length - 6} more</li>
+                            )}
+                          </ul>
+                        )}
+                      </dd>
+                    </div>
+                  </dl>
+                </article>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      <div className="coven-discovery-filters" role="group" aria-label="Filter candidates by decision">
+        {(
+          [
+            ["all", `All (${counts.all})`],
+            ...(counts.selected > 0
+              ? ([["selected", `Selected (${counts.selected})`]] as const)
+              : []),
+            ...(counts.user > 0
+              ? ([["user", `Your repos (${counts.user})`]] as const)
+              : []),
+            ["shortlisted", `Shortlisted (${counts.shortlisted})`],
+            ["rejected", `Rejected (${counts.rejected})`],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            className={filter === id ? "is-active" : ""}
+            onClick={() => setFilter(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
       <div className="coven-discovery-toolbar">
         <label className="coven-search">
           <Search size={16} aria-hidden="true" />
@@ -64,107 +281,187 @@ export function CandidateDiscovery({ state }: { state: ProjectPlanning }) {
             aria-label="Search repository candidates"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Repository, module, decision…"
+            placeholder="Repository, module, decision, reason…"
           />
         </label>
         <span role="status">
-          {candidates.length} of {state.data!.candidates.length} candidates
+          {candidates.length} of {allCandidates.length} candidates
         </span>
       </div>
+
       {candidates.length ? (
         <div className="coven-candidate-list">
-          {candidates.map((candidate) => (
-            <article key={candidate.id}>
-              <div className="coven-candidate-icon">
-                <GitFork size={23} strokeWidth={1.5} aria-hidden="true" />
-              </div>
-              <div className="coven-candidate-content">
-                <div className="coven-candidate-heading">
-                  <h3>
-                    <a
-                      href={candidate.repository.canonical_url}
-                      target="_blank"
-                      rel="noreferrer"
+          {candidates.map((candidate) => {
+            const isSelected = candidate.decision === "selected";
+            const isRejected = candidate.decision === "rejected";
+            const isUserRepo = candidate.evidence.user_supplied === true;
+            const files = usageFilesFor(candidate);
+            const usage =
+              evidenceText(candidate.evidence, "usage_summary") ||
+              evidenceText(candidate.evidence, "planned_usage");
+            const strategy = evidenceText(
+              candidate.evidence,
+              "composition_strategy",
+            );
+            return (
+              <article
+                key={candidate.id}
+                className={
+                  isSelected
+                    ? "is-selected"
+                    : isRejected
+                      ? "is-rejected"
+                      : ""
+                }
+              >
+                <div className="coven-candidate-icon">
+                  <GitFork size={23} strokeWidth={1.5} aria-hidden="true" />
+                </div>
+                <div className="coven-candidate-content">
+                  <div className="coven-candidate-heading">
+                    <h3>
+                      <a
+                        href={candidate.repository.canonical_url}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        {candidate.repository.owner}/{candidate.repository.name}
+                        <ExternalLink
+                          size={14}
+                          aria-label="opens in a new tab"
+                        />
+                      </a>
+                    </h3>
+                    <div className="coven-candidate-badges">
+                      {isUserRepo && (
+                        <span className="coven-status accent">Your repo</span>
+                      )}
+                      <span
+                        className={`coven-status ${isSelected ? "success" : isRejected ? "error" : candidate.decision === "needs_review" ? "warning" : "neutral"}`}
+                      >
+                        {candidate.decision.replaceAll("_", " ")}
+                      </span>
+                    </div>
+                  </div>
+                  <p>
+                    {candidate.repository.description ||
+                      "No repository description provided."}
+                  </p>
+                  <div className="coven-candidate-meta">
+                    <span className="coven-module-pill">
+                      <Boxes size={12} aria-hidden="true" />
+                      For {moduleName(candidate.module_id)}
+                    </span>
+                    {strategy && (
+                      <span>Strategy: {strategy.replaceAll("_", " ")}</span>
+                    )}
+                    <span>
+                      {candidate.repository.license_spdx || "License unknown"}
+                    </span>
+                    <span>
+                      <Star size={13} aria-hidden="true" />
+                      {candidate.repository.stars.toLocaleString()}
+                    </span>
+                    <span>Rank #{candidate.rank}</span>
+                  </div>
+
+                  {isRejected ? (
+                    <div className="coven-candidate-callout is-rejected">
+                      <CircleAlert size={15} aria-hidden="true" />
+                      <div>
+                        <strong>Why rejected</strong>
+                        <p>{rejectionTextFor(candidate)}</p>
+                      </div>
+                    </div>
+                  ) : (
+                    <div
+                      className={`coven-candidate-callout ${isSelected ? "is-selected" : ""}`}
                     >
-                      {candidate.repository.owner}/{candidate.repository.name}
-                      <ExternalLink size={14} aria-label="opens in a new tab" />
-                    </a>
-                  </h3>
-                  <span
-                    className={`coven-status ${candidate.decision === "selected" ? "success" : candidate.decision === "rejected" ? "error" : "neutral"}`}
-                  >
-                    {candidate.decision.replaceAll("_", " ")}
-                  </span>
-                </div>
-                <p>
-                  {candidate.repository.description ||
-                    "No repository description provided."}
-                </p>
-                <div className="coven-candidate-meta">
-                  <span>
-                    {modules.find((module) => module.id === candidate.module_id)
-                      ?.name || candidate.module_id}
-                  </span>
-                  <span>
-                    {candidate.repository.license_spdx || "License unknown"}
-                  </span>
-                  <span>
-                    <Star size={13} aria-hidden="true" />
-                    {candidate.repository.stars.toLocaleString()}
-                  </span>
-                  <span>Rank #{candidate.rank}</span>
-                </div>
-                <details>
-                  <summary>
-                    Scores & evidence{" "}
-                    <ChevronDown size={14} aria-hidden="true" />
-                  </summary>
-                  <dl className="coven-technical-facts">
-                    <div>
-                      <dt>Total score</dt>
-                      <dd>
-                        {typeof candidate.scores.total === "number"
-                          ? candidate.scores.total.toFixed(2)
-                          : "Not recorded"}
-                      </dd>
+                      <Check size={15} aria-hidden="true" />
+                      <div>
+                        <strong>
+                          {isSelected ? "Why selected & what was used" : "Why shortlisted"}
+                        </strong>
+                        <p>{whyTextFor(candidate)}</p>
+                        {usage && (
+                          <p className="coven-candidate-usage">
+                            <span>
+                              {isSelected ? "Used:" : "Planned:"}
+                            </span>{" "}
+                            {usage}
+                          </p>
+                        )}
+                        {!!files.length && (
+                          <ul className="coven-used-files">
+                            {files.slice(0, 6).map((path) => (
+                              <li key={path}>
+                                <FileCode2 size={12} aria-hidden="true" />
+                                <code>{path}</code>
+                              </li>
+                            ))}
+                            {files.length > 6 && (
+                              <li>+{files.length - 6} more</li>
+                            )}
+                          </ul>
+                        )}
+                      </div>
                     </div>
-                    <div>
-                      <dt>Chassis alignment</dt>
-                      <dd>
-                        {(
-                          candidate.chassis_alignment ??
-                          candidate.scores.chassis_alignment
-                        )?.toFixed(2) ?? "Not recorded"}
-                      </dd>
-                    </div>
-                  </dl>
-                  <p>{candidate.decision_reason}</p>
-                  <pre>{JSON.stringify(candidate.evidence, null, 2)}</pre>
-                </details>
-              </div>
-            </article>
-          ))}
+                  )}
+
+                  <details>
+                    <summary>
+                      Scores & evidence{" "}
+                      <ChevronDown size={14} aria-hidden="true" />
+                    </summary>
+                    <dl className="coven-technical-facts">
+                      <div>
+                        <dt>Total score</dt>
+                        <dd>
+                          {typeof candidate.scores.total === "number"
+                            ? candidate.scores.total.toFixed(2)
+                            : "Not recorded"}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>Chassis alignment</dt>
+                        <dd>
+                          {(
+                            candidate.chassis_alignment ??
+                            candidate.scores.chassis_alignment
+                          )?.toFixed(2) ?? "Not recorded"}
+                        </dd>
+                      </div>
+                    </dl>
+                    <pre>{JSON.stringify(candidate.evidence, null, 2)}</pre>
+                  </details>
+                </div>
+              </article>
+            );
+          })}
         </div>
       ) : (
         <div className="coven-empty">
           <Search size={28} aria-hidden="true" />
           <h3>
-            {search
+            {search || filter !== "all"
               ? "No matching candidates."
               : "A place for promising matches."}
           </h3>
           <p>
-            {search
-              ? "Try a different repository name, module, or decision."
+            {search || filter !== "all"
+              ? "Try a different filter or search query."
               : "Run discovery to evaluate repositories and see how they fit your modules."}
           </p>
-          {search && (
+          {(search || filter !== "all") && (
             <button
               type="button"
               className="coven-text-button"
-              onClick={() => setSearch("")}
+              onClick={() => {
+                setSearch("");
+                setFilter("all");
+              }}
             >
-              Clear search
+              Reset filters
             </button>
           )}
         </div>

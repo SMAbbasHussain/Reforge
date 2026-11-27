@@ -19,6 +19,7 @@ snapshot.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
@@ -40,6 +41,7 @@ from reforge_api.providers.github import (
     RepositoryMetadata,
     RepositoryProvider,
     RepositorySearchQuery,
+    parse_repository_url,
 )
 from reforge_api.security.injection import scan_untrusted_text
 
@@ -94,6 +96,7 @@ class FunnelCandidate:
     tier_reached: int = 0
     passed: bool = True
     cache_hit: bool = False
+    user_supplied: bool = False
     commit_sha: str | None = None
     tree_paths: list[str] = field(default_factory=list)
     files_inspected: list[str] = field(default_factory=list)
@@ -142,6 +145,30 @@ class FunnelOutcome:
         }
 
 
+_STOP_TERMS = frozenset(
+    {
+        "with",
+        "from",
+        "that",
+        "this",
+        "into",
+        "over",
+        "only",
+        "have",
+        "will",
+        "your",
+        "their",
+        "about",
+        "using",
+        "based",
+        "module",
+        "service",
+        "application",
+        "system",
+    }
+)
+
+
 def _terms(module: dict[str, Any]) -> list[str]:
     values = [
         str(module.get("name") or ""),
@@ -152,7 +179,7 @@ def _terms(module: dict[str, Any]) -> list[str]:
     for value in values:
         for token in value.lower().replace("-", " ").split():
             cleaned = token.strip(".,;:()[]")
-            if len(cleaned) > 3 and cleaned not in terms:
+            if len(cleaned) > 3 and cleaned not in _STOP_TERMS and cleaned not in terms:
                 terms.append(cleaned)
     return terms[:8]
 
@@ -336,8 +363,10 @@ async def run_funnel(
     project_id: str | None = None,
     scorer: Callable[[RepositoryMetadata, dict[str, Any], list[str]], dict[str, Any]] | None = None,
     cached: list[RepositoryMetadata] | None = None,
+    user_repositories: list[str] | None = None,
 ) -> FunnelOutcome:
     module_id = str(module.get("id") or "")
+    module_name = str(module.get("name") or module_id)
     outcome = FunnelOutcome(module_id=module_id)
     candidates: list[FunnelCandidate] = []
 
@@ -347,10 +376,57 @@ async def run_funnel(
             FunnelCandidate(metadata=metadata, tier_reached=0, cache_hit=True)
         )
 
+    # User-supplied repository links (optional planning input): always inspect them!
+    by_url: dict[str, FunnelCandidate] = {
+        candidate.metadata.canonical_url.rstrip("/").lower(): candidate
+        for candidate in candidates
+    }
+    for raw_url in user_repositories or []:
+        url = str(raw_url or "").strip()
+        if not url:
+            continue
+        key = url.rstrip("/").lower()
+        if key in by_url:
+            by_url[key].user_supplied = True
+            continue
+        resolver = getattr(provider, "get_repository_by_url", None)
+        if callable(resolver):
+            try:
+                resolved = await resolver(url, db=db, project_id=project_id)
+                resolved_key = resolved.canonical_url.rstrip("/").lower()
+                if resolved_key in by_url:
+                    by_url[resolved_key].user_supplied = True
+                else:
+                    cand = FunnelCandidate(metadata=resolved, tier_reached=0, user_supplied=True)
+                    candidates.append(cand)
+                    by_url[resolved_key] = cand
+                    by_url[key] = cand
+                continue
+            except Exception as exc:
+                parsed = parse_repository_url(url)
+                owner, name = parsed if parsed else ("user-link", hashlib.sha256(url.encode()).hexdigest()[:10])
+                placeholder = RepositoryMetadata(
+                    provider=getattr(provider, "name", "github"),
+                    provider_repository_id=f"user-unresolved-{hashlib.sha256(url.encode()).hexdigest()[:12]}",
+                    owner=owner,
+                    name=name,
+                    canonical_url=url,
+                    description="User-provided repository link (could not be fetched).",
+                )
+                failed_cand = FunnelCandidate(
+                    metadata=placeholder,
+                    tier_reached=1,
+                    passed=False,
+                    user_supplied=True,
+                    reasons=[f"User-provided repository could not be accessed: {str(exc)[:180]}"],
+                )
+                candidates.append(failed_cand)
+                by_url[key] = failed_cand
+
     # Tier 1: provider search metadata.
     from reforge_api.agents.discovery import build_queries
 
-    seen_urls = {candidate.metadata.canonical_url for candidate in candidates}
+    seen_urls = {candidate.metadata.canonical_url.rstrip("/").lower() for candidate in candidates}
     search_results: list[RepositoryMetadata] = []
     for query_text in build_queries(module, budget.max_queries):
         if budget.used_queries >= budget.max_queries:
@@ -376,14 +452,17 @@ async def run_funnel(
             break
 
     for metadata in _dedupe(search_results):
-        if metadata.canonical_url in seen_urls:
+        norm_url = metadata.canonical_url.rstrip("/").lower()
+        if norm_url in seen_urls:
             continue
-        seen_urls.add(metadata.canonical_url)
+        seen_urls.add(norm_url)
         candidates.append(FunnelCandidate(metadata=metadata, tier_reached=0))
 
     # Tier 1 filter.
     tier1: list[FunnelCandidate] = []
     for candidate in candidates:
+        if not candidate.passed:
+            continue
         ok, reasons = _metadata_eligible(candidate.metadata, budget.language)
         candidate.reasons.extend(reasons)
         candidate.tier_reached = 1
@@ -395,9 +474,11 @@ async def run_funnel(
     outcome.tier_counts["cache_hits"] = sum(1 for c in candidates if c.cache_hit)
 
     # Tier 2: bounded manifest/tree inspection (parallelized with semaphore).
+    # Always prioritize user-supplied candidates so none are skipped due to budget.
+    ordered_tier1 = sorted(tier1, key=lambda c: (0 if c.user_supplied else 1))
     tier2_batch: list[FunnelCandidate] = []
-    for candidate in tier1:
-        if budget.remaining_api_inspections <= 0:
+    for candidate in ordered_tier1:
+        if budget.remaining_api_inspections <= 0 and not candidate.user_supplied:
             budget.notes.append("api inspection budget reached")
             break
         budget.used_api_inspections += 1
@@ -418,16 +499,46 @@ async def run_funnel(
 
     if tier2_batch:
         await asyncio.gather(*(_run_tier2(c) for c in tier2_batch))
-    tier2 = [candidate for candidate in tier2_batch if candidate.passed]
-    outcome.tier_counts[TIER_NAMES[2]] = len(tier2)
 
-    # Rank before spending targeted inspections.
-    for candidate in tier2:
+    # Score all Tier 2 inspected candidates (including rejected ones for transparent reporting).
+    module_terms = _terms(module)
+    for candidate in tier2_batch:
         if scorer is not None:
             candidate.score = scorer(candidate.metadata, module, candidate.packages)
         else:
             candidate.score = {"total": 0.0, "chassis_alignment": candidate.chassis_alignment}
-    tier2.sort(key=lambda c: float(c.score.get("total", 0.0)), reverse=True)
+
+        # For user-supplied repositories that passed technical/chassis checks, verify
+        # whether they actually contain usable domain/module overlap.
+        if candidate.user_supplied and candidate.passed:
+            functional_fit = float(candidate.score.get("functional_fit") or 0.0)
+            tree_haystack = " ".join(candidate.tree_paths[:200]).lower()
+            pkg_haystack = " ".join(
+                [
+                    str(candidate.package_json.get("name") or ""),
+                    str(candidate.package_json.get("description") or ""),
+                    " ".join(str(k) for k in (candidate.package_json.get("keywords") or [])),
+                ]
+            ).lower()
+            path_or_pkg_match = any(
+                term in tree_haystack or term in pkg_haystack for term in module_terms
+            )
+            if functional_fit <= 0.0 and not path_or_pkg_match and module_terms:
+                candidate.passed = False
+                candidate.reasons.append(
+                    f"no matching capabilities or source files found for module '{module_name}'"
+                )
+
+    tier2 = [candidate for candidate in tier2_batch if candidate.passed]
+    outcome.tier_counts[TIER_NAMES[2]] = len(tier2)
+
+    tier2.sort(
+        key=lambda c: (
+            float(c.score.get("total", 0.0)) + (0.08 if c.user_supplied else 0.0),
+            1 if c.user_supplied else 0,
+        ),
+        reverse=True,
+    )
 
     # Tier 3: targeted entry-point inspection for the shortlist (parallelized).
     tier3_batch: list[FunnelCandidate] = []
@@ -436,6 +547,11 @@ async def run_funnel(
             break
         budget.used_targeted_inspections += 1
         tier3_batch.append(candidate)
+    # Guarantee any usable user-supplied repo also gets entry-point inspection.
+    for candidate in tier2:
+        if candidate.user_supplied and candidate not in tier3_batch:
+            budget.used_targeted_inspections += 1
+            tier3_batch.append(candidate)
 
     async def _run_tier3(cand: FunnelCandidate) -> None:
         async with sem:

@@ -5,13 +5,14 @@ from __future__ import annotations
 from typing import Any
 
 from reforge_observability import bind_context, get_logger
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from reforge_api.agents.discovery import DiscoveryAgent, DiscoveryBudget, selection_output
+from reforge_api.agents.planning import normalize_repository_urls
 from reforge_api.domain.artifacts import put_artifact
 from reforge_api.domain.blueprints import get_current_version, load_document
-from reforge_api.domain.enums import WorkflowKind, WorkflowStatus
+from reforge_api.domain.enums import CandidateDecision, WorkflowKind, WorkflowStatus
 from reforge_api.domain.models import CandidateEvaluation, Project, Workflow
 from reforge_api.events.bus import publish
 from reforge_api.events.types import EventType
@@ -24,18 +25,93 @@ from reforge_api.shared.time import utcnow
 log = get_logger(__name__)
 
 
+async def consolidate_user_repository_evaluations(
+    db: AsyncSession, blueprint_version_id: str
+) -> None:
+    """Deduplicate user-supplied repo rejections across modules so each link reports cleanly.
+
+    - If a user-provided repo was usable (shortlisted/needs_review/selected) for at least one
+      module, remove noisy 'rejected' rows on unrelated modules.
+    - If a user-provided repo was rejected for every module, keep a single clear consolidated
+      rejection row so the user sees why it could not be used without N duplicates.
+    """
+    rows = list(
+        (
+            await db.execute(
+                select(CandidateEvaluation)
+                .where(CandidateEvaluation.blueprint_version_id == blueprint_version_id)
+                .order_by(CandidateEvaluation.module_id, CandidateEvaluation.rank)
+            )
+        ).scalars().all()
+    )
+    by_repo: dict[str, list[CandidateEvaluation]] = {}
+    for row in rows:
+        if (row.evidence or {}).get("user_supplied"):
+            by_repo.setdefault(row.repository_id, []).append(row)
+
+    for repo_rows in by_repo.values():
+        usable = [r for r in repo_rows if r.decision != CandidateDecision.REJECTED.value]
+        rejected = [r for r in repo_rows if r.decision == CandidateDecision.REJECTED.value]
+        if usable:
+            for item in rejected:
+                await db.delete(item)
+            # If the user repo matched multiple modules, keep only strong functional matches
+            # (or the single highest-fit module) so an auth repo isn't attached to unrelated modules.
+            if len(usable) > 1:
+                usable.sort(
+                    key=lambda r: (
+                        float((r.scores or {}).get("functional_fit", 0.0)),
+                        float((r.scores or {}).get("total", 0.0)),
+                    ),
+                    reverse=True,
+                )
+                best_fit = float((usable[0].scores or {}).get("functional_fit", 0.0))
+                for extra in usable[1:]:
+                    extra_fit = float((extra.scores or {}).get("functional_fit", 0.0))
+                    if extra_fit < max(0.25, best_fit * 0.5):
+                        await db.delete(extra)
+        elif len(rejected) > 1:
+            # Keep the most informative rejection (prefer technical/chassis/access reasons over generic mismatch)
+            rejected.sort(
+                key=lambda r: (
+                    0
+                    if "no matching capabilities" not in (r.decision_reason or "").lower()
+                    else 1,
+                    r.rank,
+                )
+            )
+            keeper = rejected[0]
+            if "no matching capabilities" in (keeper.decision_reason or "").lower():
+                keeper.decision_reason = (
+                    "User-provided repo rejected: no matching capabilities or usable source files "
+                    "found for any module in this blueprint."
+                )
+                keeper.evidence = {
+                    **(keeper.evidence or {}),
+                    "rejection_reason": keeper.decision_reason,
+                }
+            for duplicate in rejected[1:]:
+                await db.delete(duplicate)
+    await db.flush()
+
+
 async def run_discovery(
     db: AsyncSession,
     project: Project,
     *,
     max_candidates_per_module: int | None = None,
     language: str | None = None,
+    repository_urls: list[str] | None = None,
 ) -> dict[str, Any]:
     settings = get_settings()
     version = await get_current_version(db, project)
     if version is None:
         raise NotFound("project has no blueprint to discover candidates for")
     blueprint = load_document(version)
+    blueprint_user_repos = (blueprint.metadata or {}).get("user_repositories") or []
+    user_repositories = normalize_repository_urls(
+        [*blueprint_user_repos, *(repository_urls or [])]
+    )
 
     workflow = Workflow(
         id=new_id("wfl"),
@@ -87,6 +163,7 @@ async def run_discovery(
             blueprint_version_id=version.id,
             module=module.model_dump(mode="json"),
             budget=budget,
+            user_repositories=user_repositories,
         )
         summary["modules"][module.id] = [
             {"candidate_id": item.id, "repository_id": item.repository_id, "rank": item.rank}
@@ -130,6 +207,9 @@ async def run_discovery(
             workflow_id=workflow.id,
         )
         await db.commit()
+
+    if user_repositories:
+        await consolidate_user_repository_evaluations(db, version.id)
 
     artifact = await put_artifact(
         db,

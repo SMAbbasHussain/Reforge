@@ -140,6 +140,25 @@ def _recency_score(pushed_at: str | None) -> float:
     return 0.25
 
 
+_SCORE_STOP_WORDS = frozenset(
+    {
+        "with",
+        "from",
+        "that",
+        "this",
+        "into",
+        "over",
+        "only",
+        "have",
+        "will",
+        "your",
+        "their",
+        "using",
+        "based",
+    }
+)
+
+
 def score_candidate(
     candidate: RepositoryMetadata,
     module: dict[str, Any],
@@ -158,7 +177,7 @@ def score_candidate(
         .lower()
         .replace("-", " ")
         .split()
-        if len(token) > 3
+        if len(token) > 3 and token not in _SCORE_STOP_WORDS
     }
     haystack = f"{candidate.name} {candidate.description} {' '.join(candidate.topics)}".lower()
     matched = sorted(term for term in module_terms if term in haystack)
@@ -218,6 +237,62 @@ def score_candidate(
     }
 
 
+def _format_why_selected(candidate: Any, module: dict[str, Any], strategy: str) -> str:
+    module_name = str(module.get("name") or module.get("id") or "this module")
+    scored = candidate.score or {}
+    evidence = scored.get("evidence") or {}
+    matched = [str(term) for term in (evidence.get("matched_terms") or [])][:4]
+    parts: list[str] = []
+    if candidate.user_supplied:
+        parts.append(f"User-provided repository matched {module_name}")
+    elif matched:
+        parts.append(f"Matched {module_name} capabilities ({', '.join(matched)})")
+    else:
+        parts.append(f"Best available {strategy.replace('_', ' ')} candidate for {module_name}")
+    license_spdx = normalize_spdx(candidate.metadata.license_spdx)
+    if license_spdx:
+        parts.append(f"{license_spdx} license")
+    if candidate.metadata.stars:
+        parts.append(f"{candidate.metadata.stars:,} stars")
+    total = scored.get("total")
+    if isinstance(total, (int, float)):
+        parts.append(f"fit score {total:.2f}")
+    return "; ".join(parts) + "."
+
+
+def _format_planned_usage(candidate: Any, module: dict[str, Any], strategy: str) -> str:
+    entry_files = [
+        path
+        for path in (candidate.files_inspected or [])
+        if path not in {"package.json", "README.md"}
+    ]
+    if strategy == "package":
+        pkgs = [str(p) for p in (module.get("package_dependencies") or []) if str(p).strip()]
+        if pkgs:
+            return f"Install package dependency ({', '.join(pkgs)}) and wire a canonical adapter."
+        return "Install as a managed dependency with a thin adapter wrapper."
+    if strategy == "adapt_pattern":
+        if entry_files:
+            return f"Adapt patterns from {', '.join(entry_files[:3])} into native module code."
+        return "Use repository structure as an architectural reference for native code."
+    if strategy == "generate":
+        return "Reference only; module is configured for native code generation."
+    if entry_files:
+        return f"Extract TypeScript closure starting at {', '.join(entry_files[:3])}."
+    return "Extract matching TypeScript source files with full provenance."
+
+
+def _format_rejection_reason(candidate: Any, module: dict[str, Any]) -> str:
+    module_name = str(module.get("name") or module.get("id") or "this module")
+    prefix = "User-provided repo rejected" if candidate.user_supplied else "Rejected"
+    reasons = [str(r).strip() for r in (candidate.reasons or []) if str(r).strip()]
+    if reasons:
+        # Deduplicate while preserving order
+        unique = list(dict.fromkeys(reasons))
+        return f"{prefix}: {'; '.join(unique[:3])}."
+    return f"{prefix}: did not meet eligibility or fit criteria for {module_name}."
+
+
 class DiscoveryAgent:
     """Searches providers, dedupes, filters and ranks candidates."""
 
@@ -235,6 +310,7 @@ class DiscoveryAgent:
         blueprint_version_id: str,
         module: dict[str, Any],
         budget: DiscoveryBudget,
+        user_repositories: list[str] | None = None,
     ) -> list[CandidateEvaluation]:
         strategy = str(
             module.get("composition_strategy")
@@ -259,6 +335,7 @@ class DiscoveryAgent:
             chassis=chassis,
             db=db,
             project_id=project.id,
+            user_repositories=user_repositories,
             scorer=lambda candidate, module_doc, packages: score_candidate(
                 candidate,
                 module_doc,
@@ -274,7 +351,10 @@ class DiscoveryAgent:
 
         eligible = sorted(
             [candidate for candidate in outcome.shortlisted if candidate.tier_reached >= 2],
-            key=lambda candidate: float(candidate.score.get("total", 0.0)),
+            key=lambda candidate: (
+                float(candidate.score.get("total", 0.0)) + (0.08 if candidate.user_supplied else 0.0),
+                1 if candidate.user_supplied else 0,
+            ),
             reverse=True,
         )
         retained = eligible[: budget.max_candidates_per_module]
@@ -289,15 +369,29 @@ class DiscoveryAgent:
                 and candidate.license_decision.requires_approval
                 else CandidateDecision.SHORTLISTED.value
             )
+            why_selected = _format_why_selected(candidate, module, strategy)
+            planned_usage = _format_planned_usage(candidate, module, strategy)
+            entry_files = [
+                path
+                for path in (candidate.files_inspected or [])
+                if path not in {"package.json", "README.md"}
+            ]
             evidence = {
                 **(scored.get("evidence") or {}),
+                "url": candidate.metadata.canonical_url,
                 "funnel_tier": candidate.tier_reached,
                 "cache_hit": candidate.cache_hit,
+                "user_supplied": candidate.user_supplied,
                 "clone_approved": candidate.clone_approved,
                 "chassis_alignment": candidate.chassis_alignment,
                 "chassis_conflicts": candidate.chassis_conflicts,
                 "injection_findings": candidate.injection_findings,
                 "inspection_reasons": candidate.reasons,
+                "files_inspected": candidate.files_inspected,
+                "entry_files": entry_files,
+                "composition_strategy": strategy,
+                "why_selected": why_selected,
+                "planned_usage": planned_usage,
                 "license_decision": (
                     candidate.license_decision.as_dict() if candidate.license_decision else None
                 ),
@@ -316,14 +410,71 @@ class DiscoveryAgent:
                 },
                 evidence=evidence,
                 decision=decision,
-                decision_reason=(
-                    f"Ranked #{rank} by weighted fit for module {module.get('id')} "
-                    f"after tier {candidate.tier_reached} funnel inspection"
-                ),
+                decision_reason=why_selected,
                 rank=rank,
             )
             db.add(evaluation)
             evaluations.append(evaluation)
+
+        # Persist rejected candidates with clear reasons (always keep all user-supplied
+        # rejections plus up to 6 other rejected funnel candidates per module).
+        rejected_all = [candidate for candidate in outcome.candidates if not candidate.passed]
+        rejected_user = [candidate for candidate in rejected_all if candidate.user_supplied]
+        rejected_other = [candidate for candidate in rejected_all if not candidate.user_supplied][:6]
+        rejected_to_store = [*rejected_user, *rejected_other]
+        next_rank = len(retained) + 1
+        for candidate in rejected_to_store:
+            repository = await self._upsert_repository(db, candidate.metadata)
+            scored = candidate.score or {
+                "total": 0.0,
+                "chassis_alignment": float(candidate.chassis_alignment),
+            }
+            rejection_reason = _format_rejection_reason(candidate, module)
+            evidence = {
+                **(scored.get("evidence") or {}),
+                "url": candidate.metadata.canonical_url,
+                "funnel_tier": candidate.tier_reached,
+                "cache_hit": candidate.cache_hit,
+                "user_supplied": candidate.user_supplied,
+                "clone_approved": False,
+                "chassis_alignment": candidate.chassis_alignment,
+                "chassis_conflicts": candidate.chassis_conflicts,
+                "injection_findings": candidate.injection_findings,
+                "inspection_reasons": candidate.reasons,
+                "files_inspected": candidate.files_inspected,
+                "composition_strategy": strategy,
+                "rejection_reason": rejection_reason,
+                "license_decision": (
+                    candidate.license_decision.as_dict() if candidate.license_decision else None
+                ),
+            }
+            evaluation = CandidateEvaluation(
+                id=new_id("cand"),
+                project_id=project.id,
+                blueprint_version_id=blueprint_version_id,
+                module_id=str(module.get("id")),
+                repository_id=repository.id,
+                chassis_alignment=float(candidate.chassis_alignment),
+                scores={
+                    "total": float(scored.get("total", 0.0)),
+                    "chassis_alignment": float(
+                        scored.get("chassis_alignment", candidate.chassis_alignment)
+                    ),
+                    **{
+                        key: value
+                        for key, value in scored.items()
+                        if key not in {"evidence", "total", "chassis_alignment"}
+                    },
+                },
+                evidence=evidence,
+                decision=CandidateDecision.REJECTED.value,
+                decision_reason=rejection_reason,
+                rank=next_rank,
+            )
+            next_rank += 1
+            db.add(evaluation)
+            evaluations.append(evaluation)
+
         await db.flush()
         return evaluations
 
@@ -363,7 +514,8 @@ class DiscoveryAgent:
 
 def selection_output(evaluations: list[CandidateEvaluation]) -> dict[str, Any]:
     """Stage D selection summary (docs 10.2)."""
-    if not evaluations:
+    usable = [item for item in evaluations if item.decision != CandidateDecision.REJECTED.value]
+    if not usable:
         return {
             "recommended": None,
             "alternatives": [],
@@ -371,7 +523,7 @@ def selection_output(evaluations: list[CandidateEvaluation]) -> dict[str, Any]:
             "requires_approval": True,
             "reason": "no eligible candidate found",
         }
-    ordered = sorted(evaluations, key=lambda item: item.rank)
+    ordered = sorted(usable, key=lambda item: item.rank)
     best = ordered[0]
     return {
         "recommended": best.repository_id,

@@ -127,6 +127,7 @@ async def discover_candidates(
         project,
         max_candidates_per_module=payload.max_candidates_per_module,
         language=payload.language,
+        repository_urls=payload.repository_urls,
     )
     return DiscoveryResultOut(
         modules=summary.get("modules", {}),

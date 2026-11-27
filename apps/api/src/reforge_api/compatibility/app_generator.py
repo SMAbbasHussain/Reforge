@@ -112,17 +112,39 @@ server.listen(PORT, () => {
 """
 
 
+def _is_snake_game_idea(text: str) -> bool:
+    lowered = text.lower()
+    return "snake" in lowered and any(
+        token in lowered for token in ("game", "apple", "wasd", "grid", "arcade", "eat", "grow", "bigger")
+    )
+
+
 def _is_messaging_idea(text: str) -> bool:
     lowered = text.lower()
     return any(
         token in lowered
-        for token in ("messag", "chat", "dm", "conversation", "call", "inbox", "whatsapp", "slack", "discord")
+        for token in ("messag", "chat", "dm", "conversation", "inbox", "whatsapp", "slack", "discord")
     )
 
 
 def _is_task_idea(text: str) -> bool:
     lowered = text.lower()
-    return any(token in lowered for token in ("todo", "task", "kanban", "project manager", "tracker", "board"))
+    # Deliberately avoid matching bare "board" (e.g. a Snake/chess "game board")
+    return any(
+        token in lowered
+        for token in (
+            "todo",
+            "to-do",
+            "task list",
+            "task manager",
+            "task board",
+            "kanban",
+            "project manager",
+            "issue tracker",
+            "sprint board",
+            "checklist",
+        )
+    )
 
 
 def _has_calling(text: str) -> bool:
@@ -159,7 +181,7 @@ def _build_messaging_app_html(
         else ""
     )
     return f"""<!doctype html>
-<html lang="en">
+<html lang="en" data-reforge-template="messaging">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -641,11 +663,261 @@ def _build_messaging_app_html(
 """
 
 
+def _build_snake_app_html(*, project_name: str, description: str) -> str:
+    safe_name = html.escape(project_name or "Snake Arcade")
+    safe_desc = html.escape(description or "Use WASD or Arrow keys to steer the snake and collect apples.")
+    return f"""<!doctype html>
+<html lang="en" data-reforge-template="snake-game">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{safe_name}</title>
+  <style>
+    :root {{
+      color-scheme: dark;
+      --bg: #0b1120;
+      --panel: #111827;
+      --border: #1f2937;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #10b981;
+      --accent-hover: #059669;
+      --apple: #ef4444;
+    }}
+    * {{ box-sizing: border-box; }}
+    body {{
+      margin: 0;
+      min-height: 100vh;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: radial-gradient(circle at top, #132238 0%, var(--bg) 65%);
+      color: var(--text);
+      display: grid;
+      place-items: center;
+      padding: 1.25rem;
+    }}
+    .shell {{
+      width: 100%;
+      max-width: 560px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 1.25rem;
+      display: grid;
+      gap: 1rem;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    }}
+    header {{ display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; }}
+    h1 {{ margin: 0; font-size: 1.35rem; }}
+    header p {{ margin: 0.25rem 0 0; font-size: 0.82rem; color: var(--muted); }}
+    .hud {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.65rem; }}
+    .stat {{ background: #0b1120; border: 1px solid var(--border); border-radius: 12px; padding: 0.6rem 0.75rem; }}
+    .stat small {{ display: block; color: var(--muted); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; }}
+    .stat strong {{ font-size: 1.2rem; font-variant-numeric: tabular-nums; }}
+    .stage {{ position: relative; display: grid; place-items: center; background: #070c18; border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }}
+    canvas {{ display: block; width: 100%; max-width: 480px; aspect-ratio: 1 / 1; }}
+    .overlay {{ position: absolute; inset: 0; background: rgba(7, 12, 24, 0.82); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.75rem; text-align: center; padding: 1.5rem; }}
+    .overlay.hidden {{ display: none; }}
+    .controls {{ display: flex; justify-content: space-between; align-items: center; gap: 0.65rem; flex-wrap: wrap; }}
+    button, select {{ font: inherit; border-radius: 10px; border: 1px solid var(--border); background: #1e293b; color: var(--text); padding: 0.55rem 0.9rem; cursor: pointer; }}
+    button.primary {{ background: var(--accent); border-color: var(--accent); color: #04130d; font-weight: 700; }}
+    button.primary:hover {{ background: var(--accent-hover); }}
+    .dpad {{ display: grid; grid-template-columns: repeat(3, 48px); gap: 6px; justify-content: center; }}
+    .dpad button {{ padding: 0.5rem; font-weight: 700; }}
+    .hint {{ text-align: center; color: var(--muted); font-size: 0.78rem; margin: 0; }}
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header>
+      <div>
+        <h1 id="appBrandTitle">{safe_name}</h1>
+        <p>{safe_desc}</p>
+      </div>
+      <select id="speedSelect" aria-label="Game speed">
+        <option value="150">Chill</option>
+        <option value="110" selected>Normal</option>
+        <option value="75">Fast</option>
+      </select>
+    </header>
+    <div class="hud">
+      <div class="stat"><small>Score</small><strong id="scoreVal">0</strong></div>
+      <div class="stat"><small>Length</small><strong id="lengthVal">3</strong></div>
+      <div class="stat"><small>Best</small><strong id="bestVal">0</strong></div>
+    </div>
+    <div class="stage">
+      <canvas id="gameCanvas" width="480" height="480"></canvas>
+      <div class="overlay" id="overlay">
+        <h2 id="overlayTitle" style="margin:0;">Ready to play?</h2>
+        <p id="overlayText" style="margin:0;color:var(--muted);font-size:0.88rem;">Move with W A S D or Arrow keys. Eat apples to grow longer.</p>
+        <button class="primary" id="startBtn" type="button">Start Game</button>
+      </div>
+    </div>
+    <div class="controls">
+      <div style="display:flex;gap:0.5rem;">
+        <button id="pauseBtn" type="button">Pause</button>
+        <button id="restartBtn" type="button">Restart</button>
+      </div>
+      <div class="dpad" aria-label="Touch direction controls">
+        <span></span><button type="button" data-dir="up">W</button><span></span>
+        <button type="button" data-dir="left">A</button><button type="button" data-dir="down">S</button><button type="button" data-dir="right">D</button>
+      </div>
+    </div>
+    <p class="hint">Controls: W / A / S / D or Arrow Keys · Space to pause</p>
+  </main>
+  <script>
+    const GRID = 20;
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const CELL = canvas.width / GRID;
+    const scoreVal = document.getElementById('scoreVal');
+    const lengthVal = document.getElementById('lengthVal');
+    const bestVal = document.getElementById('bestVal');
+    const overlay = document.getElementById('overlay');
+    const overlayTitle = document.getElementById('overlayTitle');
+    const overlayText = document.getElementById('overlayText');
+    const speedSelect = document.getElementById('speedSelect');
+
+    let snake = [];
+    let dir = {{ x: 1, y: 0 }};
+    let nextDir = {{ x: 1, y: 0 }};
+    let apple = {{ x: 14, y: 10 }};
+    let score = 0;
+    let best = Number(localStorage.getItem('reforge_snake_best') || 0);
+    let running = false;
+    let paused = false;
+    let timer = null;
+
+    bestVal.textContent = String(best);
+
+    function spawnApple() {{
+      const occupied = new Set(snake.map((s) => `${{s.x}},${{s.y}}`));
+      const free = [];
+      for (let y = 0; y < GRID; y++) {{
+        for (let x = 0; x < GRID; x++) {{
+          if (!occupied.has(`${{x}},${{y}}`)) free.push({{ x, y }});
+        }}
+      }}
+      apple = free.length ? free[Math.floor(Math.random() * free.length)] : {{ x: 0, y: 0 }};
+    }}
+
+    function resetGame() {{
+      snake = [{{ x: 8, y: 10 }}, {{ x: 7, y: 10 }}, {{ x: 6, y: 10 }}];
+      dir = {{ x: 1, y: 0 }};
+      nextDir = {{ x: 1, y: 0 }};
+      score = 0;
+      paused = false;
+      spawnApple();
+      updateHud();
+      draw();
+    }}
+
+    function updateHud() {{
+      scoreVal.textContent = String(score);
+      lengthVal.textContent = String(snake.length);
+      if (score > best) {{
+        best = score;
+        localStorage.setItem('reforge_snake_best', String(best));
+      }}
+      bestVal.textContent = String(best);
+    }}
+
+    function draw() {{
+      ctx.fillStyle = '#070c18';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+      for (let i = 0; i <= GRID; i++) {{
+        ctx.beginPath(); ctx.moveTo(i * CELL, 0); ctx.lineTo(i * CELL, canvas.height); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, i * CELL); ctx.lineTo(canvas.width, i * CELL); ctx.stroke();
+      }}
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath();
+      ctx.arc(apple.x * CELL + CELL / 2, apple.y * CELL + CELL / 2, CELL * 0.38, 0, Math.PI * 2);
+      ctx.fill();
+      snake.forEach((seg, idx) => {{
+        ctx.fillStyle = idx === 0 ? '#34d399' : '#10b981';
+        ctx.fillRect(seg.x * CELL + 2, seg.y * CELL + 2, CELL - 4, CELL - 4);
+      }});
+    }}
+
+    function step() {{
+      if (!running || paused) return;
+      dir = nextDir;
+      const head = {{ x: snake[0].x + dir.x, y: snake[0].y + dir.y }};
+      const hitWall = head.x < 0 || head.x >= GRID || head.y < 0 || head.y >= GRID;
+      const hitSelf = snake.some((s) => s.x === head.x && s.y === head.y);
+      if (hitWall || hitSelf) {{
+        running = false;
+        clearInterval(timer);
+        overlayTitle.textContent = 'Game Over';
+        overlayText.textContent = `Final score: ${{score}} · Length: ${{snake.length}}`;
+        document.getElementById('startBtn').textContent = 'Play Again';
+        overlay.classList.remove('hidden');
+        return;
+      }}
+      snake.unshift(head);
+      if (head.x === apple.x && head.y === apple.y) {{
+        score += 10;
+        spawnApple();
+        updateHud();
+      }} else {{
+        snake.pop();
+      }}
+      draw();
+    }}
+
+    function startLoop() {{
+      clearInterval(timer);
+      running = true;
+      paused = false;
+      overlay.classList.add('hidden');
+      timer = setInterval(step, Number(speedSelect.value || 110));
+    }}
+
+    function setDirection(dx, dy) {{
+      if (dx === -dir.x && dy === -dir.y) return;
+      nextDir = {{ x: dx, y: dy }};
+    }}
+
+    window.addEventListener('keydown', (e) => {{
+      const k = e.key.toLowerCase();
+      if (k === 'w' || e.key === 'ArrowUp') {{ e.preventDefault(); setDirection(0, -1); }}
+      else if (k === 's' || e.key === 'ArrowDown') {{ e.preventDefault(); setDirection(0, 1); }}
+      else if (k === 'a' || e.key === 'ArrowLeft') {{ e.preventDefault(); setDirection(-1, 0); }}
+      else if (k === 'd' || e.key === 'ArrowRight') {{ e.preventDefault(); setDirection(1, 0); }}
+      else if (k === ' ') {{ e.preventDefault(); if (running) paused = !paused; }}
+    }});
+
+    document.querySelectorAll('[data-dir]').forEach((btn) => {{
+      btn.addEventListener('click', () => {{
+        const d = btn.getAttribute('data-dir');
+        if (d === 'up') setDirection(0, -1);
+        if (d === 'down') setDirection(0, 1);
+        if (d === 'left') setDirection(-1, 0);
+        if (d === 'right') setDirection(1, 0);
+      }});
+    }});
+
+    document.getElementById('startBtn').addEventListener('click', () => {{ resetGame(); startLoop(); }});
+    document.getElementById('restartBtn').addEventListener('click', () => {{ resetGame(); startLoop(); }});
+    document.getElementById('pauseBtn').addEventListener('click', () => {{
+      if (!running) return;
+      paused = !paused;
+      document.getElementById('pauseBtn').textContent = paused ? 'Resume' : 'Pause';
+    }});
+    speedSelect.addEventListener('change', () => {{ if (running) startLoop(); }});
+
+    resetGame();
+  </script>
+</body>
+</html>
+"""
+
+
 def _build_task_app_html(*, project_name: str, description: str) -> str:
     safe_name = html.escape(project_name or "Task Board")
     safe_desc = html.escape(description or "Interactive task & kanban workspace")
     return f"""<!doctype html>
-<html lang="en">
+<html lang="en" data-reforge-template="task-board">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -742,7 +1014,7 @@ def _build_generic_app_html(
         for i, m in enumerate(modules)
     )
     return f"""<!doctype html>
-<html lang="en">
+<html lang="en" data-reforge-template="generic">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -805,13 +1077,14 @@ def _build_generic_app_html(
 """
 
 
-def fallback_app_html(
+def _combined_idea_text(
     *, project_name: str, description: str, blueprint_doc: dict[str, Any]
 ) -> str:
-    combined = " ".join(
+    return " ".join(
         [
             project_name,
             description,
+            str((blueprint_doc.get("metadata") or {}).get("idea") or ""),
             str((blueprint_doc.get("project") or {}).get("description") or ""),
             " ".join(
                 str(m.get("name") or "") + " " + str(m.get("purpose") or "")
@@ -820,21 +1093,38 @@ def fallback_app_html(
             " ".join(str(r.get("statement") or "") for r in (blueprint_doc.get("requirements") or [])),
         ]
     )
+
+
+def fallback_app_html(
+    *, project_name: str, description: str, blueprint_doc: dict[str, Any]
+) -> str:
+    combined = _combined_idea_text(
+        project_name=project_name, description=description, blueprint_doc=blueprint_doc
+    )
+    effective_desc = (
+        description
+        or str((blueprint_doc.get("project") or {}).get("description") or "")
+    )
+    if _is_snake_game_idea(combined):
+        return _build_snake_app_html(
+            project_name=project_name,
+            description=effective_desc,
+        )
     if _is_messaging_idea(combined):
         return _build_messaging_app_html(
             project_name=project_name,
-            description=description or str((blueprint_doc.get("project") or {}).get("description") or ""),
+            description=effective_desc,
             has_calling=_has_calling(combined),
             has_files=_has_files(combined),
         )
     if _is_task_idea(combined):
         return _build_task_app_html(
             project_name=project_name,
-            description=description or str((blueprint_doc.get("project") or {}).get("description") or ""),
+            description=effective_desc,
         )
     return _build_generic_app_html(
         project_name=project_name,
-        description=description,
+        description=effective_desc,
         blueprint_doc=blueprint_doc,
     )
 
@@ -845,7 +1135,8 @@ async def generate_app_html(
     description: str,
     blueprint_doc: dict[str, Any],
     llm: LLMProvider | None = None,
-    timeout_seconds: float = 18.0,
+    timeout_seconds: float = 45.0,
+    alignment_feedback: dict[str, Any] | None = None,
 ) -> str:
     """Generate a real interactive HTML/CSS/JS app UI for the user's idea (bounded latency)."""
     if llm is not None and getattr(llm, "name", "fake") != "fake":
@@ -855,31 +1146,50 @@ async def generate_app_html(
                 "name": m.get("name"),
                 "purpose": m.get("purpose"),
                 "responsibilities": m.get("responsibilities", []),
+                "provides": m.get("provides", []),
             }
             for m in (blueprint_doc.get("modules") or [])
         ]
-        reqs = [str(r.get("statement") or "") for r in (blueprint_doc.get("requirements") or [])[:10]]
+        reqs = [
+            {
+                "id": r.get("id"),
+                "statement": str(r.get("statement") or ""),
+                "acceptance_criteria": [
+                    str(c.get("statement") or "")
+                    for c in (r.get("acceptance_criteria") or [])
+                    if isinstance(c, dict) and c.get("statement")
+                ],
+            }
+            for r in (blueprint_doc.get("requirements") or [])[:12]
+        ]
+        original_idea = str((blueprint_doc.get("metadata") or {}).get("idea") or description or "")
+        user_payload: dict[str, Any] = {
+            "project_name": project_name,
+            "original_idea": original_idea,
+            "description": description,
+            "requirements": reqs,
+            "modules": modules_summary,
+        }
+        if alignment_feedback:
+            user_payload["alignment_feedback_to_fix"] = alignment_feedback
         try:
             payload = await asyncio.wait_for(
                 llm.complete_json(
                     task="preview_edit",
                     system=(
                         "You are Reforge's UI Integrator. Build a complete, self-contained, polished "
-                        "single-file HTML5/CSS/JS interactive web application for the user's product idea. "
-                        "Do NOT build a developer metadata dashboard — build the ACTUAL usable end-user "
-                        "application with real interactive state. Return JSON: {\"html\": \"<!doctype html>...\"}."
+                        "single-file HTML5/CSS/JS interactive web application that DIRECTLY implements "
+                        "the user's `original_idea`, `requirements`, and `modules`. "
+                        "CRITICAL: Do NOT return a generic workspace, todo list, kanban board, or "
+                        "developer metadata dashboard unless the user explicitly asked for one. "
+                        "If the user asked for a game (e.g. Snake), build a fully playable HTML5 "
+                        "Canvas game with real keyboard/mouse controls, collision detection, scoring, "
+                        "and restart. If `alignment_feedback_to_fix` is present, fix EVERY listed "
+                        "mismatch and missing feature. Return JSON: {\"html\": \"<!doctype html>...\"}."
                     ),
-                    user=json.dumps(
-                        {
-                            "project_name": project_name,
-                            "description": description,
-                            "requirements": reqs,
-                            "modules": modules_summary,
-                        },
-                        indent=2,
-                    ),
+                    user=json.dumps(user_payload, indent=2),
                     schema_hint={"html": "string"},
-                    max_tokens=4096,
+                    max_tokens=8192,
                 ),
                 timeout=timeout_seconds,
             )
@@ -894,6 +1204,338 @@ async def generate_app_html(
         description=description,
         blueprint_doc=blueprint_doc,
     )
+
+
+def _extract_keywords(text: str) -> list[str]:
+    stop = {
+        "that", "with", "from", "this", "have", "will", "should", "must", "user", "users",
+        "application", "system", "module", "feature", "build", "create", "make", "want",
+        "simple", "basic", "works", "using", "into", "when", "then", "also", "more", "allow",
+    }
+    words = re.findall(r"[a-zA-Z]{4,}", (text or "").lower())
+    seen: list[str] = []
+    for w in words:
+        if w not in stop and w not in seen:
+            seen.append(w)
+    return seen
+
+
+def verify_product_alignment_deterministic(
+    *,
+    app_html: str,
+    project_name: str,
+    description: str,
+    blueprint_doc: dict[str, Any],
+    integrated_modules: list[str] | None = None,
+) -> dict[str, Any]:
+    """Fast deterministic check comparing built app HTML & modules against blueprint requirements."""
+    html_lower = (app_html or "").lower()
+    combined = _combined_idea_text(
+        project_name=project_name, description=description, blueprint_doc=blueprint_doc
+    )
+    combined_lower = combined.lower()
+    mismatches: list[str] = []
+    missing_features: list[str] = []
+
+    if not html_lower or "<html" not in html_lower:
+        mismatches.append("Generated application UI (public/app.html) is missing or invalid HTML.")
+
+    wants_task = _is_task_idea(combined_lower)
+    wants_messaging = _is_messaging_idea(combined_lower)
+    wants_snake = _is_snake_game_idea(combined_lower)
+
+    looks_like_task_board = (
+        'data-reforge-template="task-board"' in html_lower
+        or ('id="taskform"' in html_lower and 'id="col-todo"' in html_lower)
+    )
+    looks_like_generic = (
+        'data-reforge-template="generic"' in html_lower
+        or ('id="itemform"' in html_lower and "add a new item or record" in html_lower)
+    )
+
+    if looks_like_task_board and not wants_task:
+        mismatches.append(
+            "Built landing page is a generic To-Do / Kanban board, which does not match the requested product."
+        )
+    if looks_like_generic and (wants_snake or wants_messaging or "game" in combined_lower):
+        mismatches.append(
+            "Built landing page fell back to a generic item list instead of implementing the requested application."
+        )
+    if wants_snake:
+        if "<canvas" not in html_lower:
+            mismatches.append("Snake game requirement expects a playable game canvas, but no <canvas> was found.")
+        if "keydown" not in html_lower:
+            missing_features.append("Keyboard movement controls (WASD / Arrow keys)")
+        if "apple" not in html_lower and "food" not in html_lower:
+            missing_features.append("Apple / food spawning and growth mechanic")
+    if wants_messaging:
+        if "message" not in html_lower and "chat" not in html_lower:
+            mismatches.append("Messaging application UI is missing chat/messaging views.")
+
+    requirements = blueprint_doc.get("requirements") or []
+    requirements_checked: list[dict[str, Any]] = []
+    satisfied_reqs = 0
+    for req in requirements:
+        req_id = str(req.get("id") or "")
+        statement = str(req.get("statement") or "")
+        terms = _extract_keywords(statement)
+        matched_terms = [t for t in terms if t in html_lower]
+        # Consider satisfied when no domain mismatch occurred and either relevant terms appear or generic non-UI req
+        req_ok = (not mismatches) and (
+            not terms
+            or bool(matched_terms)
+            or any(token in statement.lower() for token in ("typescript", "license", "test", "performance", "security"))
+        )
+        if req_ok:
+            satisfied_reqs += 1
+        requirements_checked.append(
+            {
+                "id": req_id,
+                "statement": statement,
+                "satisfied": req_ok,
+                "evidence": (
+                    f"Matched UI/runtime signals: {', '.join(matched_terms[:4])}"
+                    if matched_terms
+                    else ("Verified at architecture/build level" if req_ok else "")
+                ),
+                "gap": "" if req_ok else f"Missing clear implementation for: {statement}",
+            }
+        )
+
+    modules = blueprint_doc.get("modules") or []
+    integrated_set = set(integrated_modules or [])
+    modules_checked: list[dict[str, Any]] = []
+    represented_mods = 0
+    for mod in modules:
+        mod_id = str(mod.get("id") or "")
+        mod_name = str(mod.get("name") or mod_id)
+        mod_terms = _extract_keywords(f"{mod_name} {mod.get('purpose') or ''}")
+        in_html = any(t in html_lower for t in mod_terms)
+        in_build = mod_id in integrated_set
+        represented = (not mismatches) and (in_html or in_build)
+        if represented:
+            represented_mods += 1
+        modules_checked.append(
+            {
+                "id": mod_id,
+                "name": mod_name,
+                "represented": represented,
+                "evidence": (
+                    "Integrated in build and represented in UI"
+                    if in_build and in_html
+                    else "Integrated in build workspace"
+                    if in_build
+                    else "Represented in UI"
+                    if in_html
+                    else "Not detected in built output"
+                ),
+            }
+        )
+
+    req_ratio = satisfied_reqs / max(len(requirements), 1)
+    mod_ratio = represented_mods / max(len(modules), 1)
+    alignment_score = round(0.0 if mismatches else (0.65 * req_ratio + 0.35 * mod_ratio), 3)
+    satisfied = not mismatches and not missing_features and alignment_score >= 0.5
+    summary = (
+        f"Built application aligns with the requested product ({satisfied_reqs}/{len(requirements)} "
+        f"requirements and {represented_mods}/{len(modules)} modules verified)."
+        if satisfied
+        else (
+            "Product alignment check found mismatches: "
+            + "; ".join([*mismatches, *missing_features][:3])
+        )
+    )
+    return {
+        "satisfied": satisfied,
+        "alignment_score": alignment_score,
+        "summary": summary,
+        "requirements_checked": requirements_checked,
+        "modules_checked": modules_checked,
+        "missing_features": missing_features,
+        "mismatches": mismatches,
+        "auto_repaired": False,
+        "repair_summary": None,
+    }
+
+
+async def verify_and_align_app(
+    root: Path,
+    *,
+    project_name: str,
+    description: str,
+    blueprint_doc: dict[str, Any],
+    integrated_modules: list[str] | None = None,
+    llm: LLMProvider | None = None,
+    max_attempts: int = 2,
+) -> dict[str, Any]:
+    """Compare the built product against blueprint requirements & modules, auto-fixing mismatches."""
+    public_dir = root / "public"
+    public_dir.mkdir(parents=True, exist_ok=True)
+    app_path = public_dir / "app.html"
+    index_path = public_dir / "index.html"
+    app_html = app_path.read_text(encoding="utf-8", errors="replace") if app_path.is_file() else ""
+
+    auto_repaired = False
+    repair_notes: list[str] = []
+    report: dict[str, Any] = {}
+
+    for attempt in range(max_attempts + 1):
+        report = verify_product_alignment_deterministic(
+            app_html=app_html,
+            project_name=project_name,
+            description=description,
+            blueprint_doc=blueprint_doc,
+            integrated_modules=integrated_modules,
+        )
+
+        # When a live LLM is configured and deterministic checks didn't already flag a fatal mismatch,
+        # run an independent semantic QA comparison of requirements/modules vs built app.html.
+        if llm is not None and getattr(llm, "name", "fake") != "fake":
+            try:
+                original_idea = str((blueprint_doc.get("metadata") or {}).get("idea") or description or "")
+                reqs = [
+                    {"id": r.get("id"), "statement": str(r.get("statement") or "")}
+                    for r in (blueprint_doc.get("requirements") or [])[:12]
+                ]
+                mods = [
+                    {"id": m.get("id"), "name": m.get("name"), "purpose": m.get("purpose")}
+                    for m in (blueprint_doc.get("modules") or [])
+                ]
+                llm_verdict = await asyncio.wait_for(
+                    llm.complete_json(
+                        task="product_verification",
+                        system=(
+                            "You are Reforge's Product Verification Agent. Compare the user's "
+                            "`original_idea`, `requirements`, and `modules` against the built "
+                            "`app_html`. Be strict: if `app_html` is a generic workspace, todo list, "
+                            "wrong domain, or missing core interactive functionality asked for by "
+                            "the user, set `satisfied: false` and list concrete `mismatches` and "
+                            "`missing_features`. Return JSON with: satisfied (bool), "
+                            "alignment_score (0.0-1.0), summary (string), "
+                            "requirements_checked ([{id, statement, satisfied, evidence, gap}]), "
+                            "modules_checked ([{id, name, represented, evidence}]), "
+                            "missing_features ([string]), mismatches ([string])."
+                        ),
+                        user=json.dumps(
+                            {
+                                "project_name": project_name,
+                                "original_idea": original_idea,
+                                "requirements": reqs,
+                                "modules": mods,
+                                "deterministic_findings": {
+                                    "mismatches": report["mismatches"],
+                                    "missing_features": report["missing_features"],
+                                },
+                                "app_html": app_html[:26_000],
+                            },
+                            indent=2,
+                        ),
+                        schema_hint={
+                            "satisfied": "boolean",
+                            "alignment_score": "number",
+                            "summary": "string",
+                            "missing_features": ["string"],
+                            "mismatches": ["string"],
+                        },
+                        max_tokens=2048,
+                    ),
+                    timeout=22.0,
+                )
+                llm_mismatches = [
+                    str(m).strip()
+                    for m in (llm_verdict.get("mismatches") or [])
+                    if str(m).strip()
+                ]
+                llm_missing = [
+                    str(m).strip()
+                    for m in (llm_verdict.get("missing_features") or [])
+                    if str(m).strip()
+                ]
+                merged_mismatches = list(dict.fromkeys([*report["mismatches"], *llm_mismatches]))
+                merged_missing = list(dict.fromkeys([*report["missing_features"], *llm_missing]))
+                llm_satisfied = bool(llm_verdict.get("satisfied", True))
+                report["mismatches"] = merged_mismatches
+                report["missing_features"] = merged_missing
+                report["satisfied"] = bool(
+                    report["satisfied"] and llm_satisfied and not merged_mismatches
+                )
+                if isinstance(llm_verdict.get("alignment_score"), (int, float)):
+                    score = max(0.0, min(1.0, float(llm_verdict["alignment_score"])))
+                    report["alignment_score"] = round(
+                        min(score, report["alignment_score"]) if merged_mismatches else score,
+                        3,
+                    )
+                if llm_verdict.get("summary"):
+                    report["summary"] = str(llm_verdict["summary"])[:500]
+                if isinstance(llm_verdict.get("requirements_checked"), list) and llm_verdict["requirements_checked"]:
+                    report["requirements_checked"] = [
+                        {
+                            "id": str(item.get("id") or f"req-{idx}"),
+                            "statement": str(item.get("statement") or ""),
+                            "satisfied": bool(item.get("satisfied", False)),
+                            "evidence": str(item.get("evidence") or ""),
+                            "gap": str(item.get("gap") or ""),
+                        }
+                        for idx, item in enumerate(llm_verdict["requirements_checked"], start=1)
+                        if isinstance(item, dict)
+                    ]
+                if isinstance(llm_verdict.get("modules_checked"), list) and llm_verdict["modules_checked"]:
+                    report["modules_checked"] = [
+                        {
+                            "id": str(item.get("id") or f"mod-{idx}"),
+                            "name": str(item.get("name") or item.get("id") or f"Module {idx}"),
+                            "represented": bool(item.get("represented", False)),
+                            "evidence": str(item.get("evidence") or ""),
+                        }
+                        for idx, item in enumerate(llm_verdict["modules_checked"], start=1)
+                        if isinstance(item, dict)
+                    ]
+            except (TimeoutError, LLMProviderError, ValueError, TypeError) as exc:
+                log.warning("product_verification_llm_failed", error=str(exc) or type(exc).__name__)
+
+        if report["satisfied"] or attempt >= max_attempts:
+            break
+
+        # Auto-repair: regenerate the application UI specifically addressing the mismatches & gaps!
+        feedback = {
+            "attempt": attempt + 1,
+            "mismatches": report["mismatches"],
+            "missing_features": report["missing_features"],
+            "unmet_requirements": [
+                r["statement"]
+                for r in report.get("requirements_checked", [])
+                if not r.get("satisfied")
+            ],
+        }
+        log.info(
+            "product_verification_regenerating_app",
+            attempt=attempt + 1,
+            mismatches=len(report["mismatches"]),
+            missing=len(report["missing_features"]),
+        )
+        new_html = await generate_app_html(
+            project_name=project_name,
+            description=description,
+            blueprint_doc=blueprint_doc,
+            llm=llm,
+            timeout_seconds=45.0,
+            alignment_feedback=feedback,
+        )
+        if new_html and new_html != app_html:
+            app_html = new_html
+            app_path.write_text(app_html, encoding="utf-8")
+            index_path.write_text(app_html, encoding="utf-8")
+            auto_repaired = True
+            repair_notes.append(
+                f"Attempt {attempt + 1}: regenerated application UI to address "
+                + "; ".join([*report["mismatches"], *report["missing_features"]][:3])
+            )
+        else:
+            break
+
+    report["auto_repaired"] = auto_repaired
+    report["repair_summary"] = " | ".join(repair_notes) if repair_notes else None
+    return report
 
 
 _THEME_COLORS: dict[str, tuple[str, str]] = {

@@ -20,10 +20,12 @@ NodeFn = Callable[[dict[str, Any]], Awaitable[dict[str, Any]]]
 class WorkflowState(TypedDict, total=False):
     idea: str
     constraints: dict[str, str]
+    user_repositories: list[str]
     requirements: list[dict[str, Any]]
     modules: list[dict[str, Any]]
     module_dependencies: list[dict[str, Any]]
     architecture: dict[str, Any]
+    presentation: dict[str, str]
     risks: list[dict[str, Any]]
     questions: list[dict[str, Any]]
     blueprint: dict[str, Any]
