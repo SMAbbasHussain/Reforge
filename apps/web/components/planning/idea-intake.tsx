@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import {
   ArrowRight,
+  CircleAlert,
   FileText,
   GitBranch,
   Lightbulb,
@@ -14,7 +15,10 @@ import {
   Undo2,
   X,
 } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
+import { OperationStatus } from "@/components/feedback/operation-status";
+import { StatusBanner } from "@/components/feedback/status-banner";
+import { triggerHaptic } from "@/lib/haptics";
+import { parseRepoInputBatch } from "@/lib/repo-validation";
 import type { ProjectPlanning } from "./use-project-planning";
 
 const examples = [
@@ -35,37 +39,107 @@ const examples = [
 export function IdeaIntake({ state }: { state: ProjectPlanning }) {
   const [previousIdea, setPreviousIdea] = useState<string | null>(null);
   const [repoDraft, setRepoDraft] = useState("");
+  const [repoError, setRepoError] = useState("");
+  const [repoStatus, setRepoStatus] = useState("");
+  const [removedRepo, setRemovedRepo] = useState<{
+    url: string;
+    index: number;
+  } | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
-  const reducedMotion = useReducedMotion();
+  const repoInput = useRef<HTMLInputElement>(null);
   const disabled =
     state.busy !== null || !!state.loadError || !!state.pendingBuild;
   const generating = state.busy === "plan";
 
   function addRepoLinks(raw: string) {
-    const pieces = raw
-      .split(/[\n,\s]+/)
-      .map((item) => item.trim())
-      .filter(Boolean);
-    if (!pieces.length) return;
-    const existing = new Set(state.repoUrls.map((url) => url.toLowerCase()));
-    const next = [...state.repoUrls];
-    for (const item of pieces) {
-      if (next.length >= 20) break;
-      const normalized = /^[^/\s]+\/[^/\s]+$/.test(item)
-        ? `https://github.com/${item}`
-        : item;
-      if (!existing.has(normalized.toLowerCase())) {
-        existing.add(normalized.toLowerCase());
-        next.push(normalized);
-      }
+    const result = parseRepoInputBatch(raw, state.repoUrls, 20);
+    if (!result.added.length && !result.duplicates.length && !result.invalid.length && !result.overLimit.length) {
+      return;
     }
-    state.setRepoUrls(next);
-    setRepoDraft("");
+
+    if (result.added.length > 0) {
+      state.setRepoUrls(result.nextUrls);
+      setRemovedRepo(null);
+    }
+
+    const retained = [
+      ...result.invalid.map((item) => item.input),
+      ...result.overLimit,
+    ];
+    setRepoDraft(retained.join(" "));
+
+    const errorParts: string[] = [];
+    if (result.invalid.length > 0) {
+      errorParts.push(
+        result.invalid.length === 1
+          ? result.invalid[0].reason
+          : `${result.invalid[0].reason} (${result.invalid.length - 1} other invalid link${result.invalid.length === 2 ? "" : "s"} kept in the input.)`,
+      );
+    }
+    if (result.overLimit.length > 0) {
+      errorParts.push(
+        "Maximum of 20 reference repositories reached; extra links were kept in the input.",
+      );
+    }
+
+    if (errorParts.length > 0) {
+      setRepoError(errorParts.join(" "));
+      triggerHaptic("error");
+      repoInput.current?.focus();
+    } else {
+      setRepoError("");
+    }
+
+    const statusParts: string[] = [];
+    if (result.added.length > 0) {
+      statusParts.push(
+        `Added ${result.added.length} repositor${result.added.length === 1 ? "y" : "ies"}.`,
+      );
+    }
+    if (result.duplicates.length > 0) {
+      statusParts.push(
+        `Skipped ${result.duplicates.length} duplicate${result.duplicates.length === 1 ? "" : "s"}.`,
+      );
+    }
+    setRepoStatus(statusParts.join(" "));
   }
 
-  function removeRepoLink(url: string) {
+  function removeRepoLink(url: string, index: number) {
     state.setRepoUrls(state.repoUrls.filter((item) => item !== url));
+    setRemovedRepo({ url, index });
+    setRepoError("");
+    setRepoStatus("");
   }
+
+  function undoRemoveRepo() {
+    if (!removedRepo) return;
+    if (
+      state.repoUrls.length < 20 &&
+      !state.repoUrls.some(
+        (item) => item.toLowerCase() === removedRepo.url.toLowerCase(),
+      )
+    ) {
+      const next = [...state.repoUrls];
+      next.splice(Math.min(removedRepo.index, next.length), 0, removedRepo.url);
+      state.setRepoUrls(next);
+      setRepoStatus(`Restored ${removedRepo.url}.`);
+    }
+    setRemovedRepo(null);
+  }
+
+  const submitDisabled = disabled || state.idea.trim().length < 3;
+  const submitReason = generating
+    ? ""
+    : state.loadError
+      ? "Refresh the workspace above before generating."
+      : state.pendingBuild
+        ? "Plan updates wait until the active build finishes."
+        : state.busy !== null
+          ? "Wait for the current action to finish."
+          : state.idea.trim().length < 3
+            ? "Describe your idea in at least 3 characters to generate a blueprint."
+            : "";
+
   return (
     <div className="coven-idea-layout">
       <section
@@ -84,8 +158,35 @@ export function IdeaIntake({ state }: { state: ProjectPlanning }) {
               <h2 id="idea-form-title">What would you like to make?</h2>
               <p>Start with the people, the problem, and what matters most.</p>
             </div>
-            <span className="coven-step-label">Step 1 of 5</span>
+            <div className="coven-panel-heading-meta">
+              <span
+                className={`coven-draft-badge ${state.ideaDirty ? "is-unsaved" : "is-saved"}`}
+              >
+                {state.ideaDirty ? "Unsaved draft" : "Saved"}
+              </span>
+              <span className="coven-step-label">Step 1 of 5</span>
+            </div>
           </div>
+
+          {state.ideaDraftRestored && (
+            <StatusBanner
+              tone="info"
+              message="Restored your unsaved idea and repository draft from this browser."
+              actionLabel="Discard draft"
+              onAction={state.discardIdeaDraft}
+              actionDisabled={disabled}
+            />
+          )}
+          {state.discardedIdeaUndo && (
+            <StatusBanner
+              tone="info"
+              message="Local draft discarded; restored the saved version."
+              actionLabel="Undo discard"
+              onAction={state.undoDiscardIdeaDraft}
+              actionDisabled={disabled}
+            />
+          )}
+
           <label className="coven-field-label" htmlFor="product-idea">
             Your idea
           </label>
@@ -151,7 +252,7 @@ export function IdeaIntake({ state }: { state: ProjectPlanning }) {
           )}
           <div className="coven-user-repos">
             <label className="coven-field-label" htmlFor="user-repo-link">
-              Reference repositories <span>Optional</span>
+              Reference repositories <span>Optional · up to 20</span>
             </label>
             <p className="coven-user-repos-help">
               Have GitHub repositories you’d like Reforge to consider? Add their
@@ -160,12 +261,25 @@ export function IdeaIntake({ state }: { state: ProjectPlanning }) {
             </p>
             <div className="coven-user-repos-input-row">
               <input
+                ref={repoInput}
                 id="user-repo-link"
                 type="text"
                 value={repoDraft}
                 disabled={disabled}
                 placeholder="https://github.com/owner/repo or owner/repo"
-                onChange={(event) => setRepoDraft(event.target.value)}
+                aria-invalid={!!repoError}
+                aria-describedby={
+                  [
+                    repoError ? "repo-input-error" : "",
+                    repoStatus ? "repo-input-status" : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" ") || undefined
+                }
+                onChange={(event) => {
+                  setRepoDraft(event.target.value);
+                  if (repoError) setRepoError("");
+                }}
                 onKeyDown={(event) => {
                   if (event.key === "Enter") {
                     event.preventDefault();
@@ -183,9 +297,45 @@ export function IdeaIntake({ state }: { state: ProjectPlanning }) {
                 Add repo
               </button>
             </div>
+            {repoError && (
+              <p
+                id="repo-input-error"
+                className="coven-field-error"
+                role="alert"
+              >
+                <CircleAlert size={15} aria-hidden="true" />
+                <span>{repoError}</span>
+              </p>
+            )}
+            {repoStatus && (
+              <p
+                id="repo-input-status"
+                className="coven-repo-feedback"
+                role="status"
+              >
+                {repoStatus}
+              </p>
+            )}
+            {removedRepo && (
+              <div className="coven-example-feedback" role="status">
+                Removed {removedRepo.url}.
+                <button
+                  type="button"
+                  className="coven-text-button"
+                  disabled={disabled}
+                  onClick={undoRemoveRepo}
+                >
+                  <Undo2 size={14} aria-hidden="true" />
+                  Undo
+                </button>
+              </div>
+            )}
             {!!state.repoUrls.length && (
-              <ul className="coven-user-repo-chips" aria-label="Added repositories">
-                {state.repoUrls.map((url) => (
+              <ul
+                className="coven-user-repo-chips"
+                aria-label="Added repositories"
+              >
+                {state.repoUrls.map((url, index) => (
                   <li key={url}>
                     <GitBranch size={13} aria-hidden="true" />
                     <span>{url}</span>
@@ -193,7 +343,7 @@ export function IdeaIntake({ state }: { state: ProjectPlanning }) {
                       type="button"
                       disabled={disabled}
                       aria-label={`Remove ${url}`}
-                      onClick={() => removeRepoLink(url)}
+                      onClick={() => removeRepoLink(url, index)}
                     >
                       <X size={13} aria-hidden="true" />
                     </button>
@@ -229,7 +379,8 @@ export function IdeaIntake({ state }: { state: ProjectPlanning }) {
             <button
               className="coven-button"
               type="submit"
-              disabled={disabled || state.idea.trim().length < 3}
+              disabled={submitDisabled}
+              aria-busy={generating}
             >
               {generating ? (
                 <LoaderCircle
@@ -248,31 +399,16 @@ export function IdeaIntake({ state }: { state: ProjectPlanning }) {
               <ArrowRight size={16} aria-hidden="true" />
             </button>
           </div>
-          {generating && (
-            <motion.div
-              className="coven-planning-progress"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ duration: reducedMotion ? 0 : 0.2 }}
-              role="status"
-            >
-              <span className="coven-planning-track">
-                <motion.i
-                  animate={reducedMotion ? undefined : { x: ["-100%", "300%"] }}
-                  transition={{
-                    duration: 2,
-                    repeat: Infinity,
-                    ease: "easeInOut",
-                  }}
-                />
-              </span>
-              <p>
-                Turning your idea into requirements, modules, and architecture.
-                This can take a moment; your blueprint will appear here when
-                it’s ready.
-              </p>
-            </motion.div>
-          )}
+          {submitReason && <p className="coven-inline-hint">{submitReason}</p>}
+          <OperationStatus
+            active={generating}
+            phase={state.planningStatus.phase}
+            elapsedLabel={state.planningStatus.elapsedLabel}
+            isDelayed={state.planningStatus.isDelayed}
+            isVeryDelayed={state.planningStatus.isVeryDelayed}
+            onStopWaiting={state.stopWaiting}
+            description="Turning your idea into requirements, modules, and architecture. Your blueprint will appear here when ready."
+          />
         </form>
       </section>
       <aside className="coven-idea-guide" aria-label="Planning guide">

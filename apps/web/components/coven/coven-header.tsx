@@ -12,6 +12,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import type { User } from "@/lib/api";
+import { HapticsPreference } from "@/components/feedback/haptics-preference";
 import { CovenLogo } from "./coven-logo";
 
 type CovenHeaderProps = {
@@ -132,6 +133,7 @@ export function CovenHeader({
               <div className="coven-popover">
                 <strong>{name}</strong>
                 <p className="coven-account-email">{user.email}</p>
+                <HapticsPreference />
                 <button
                   type="button"
                   onClick={onSignOut}

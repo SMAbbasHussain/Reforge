@@ -145,6 +145,8 @@ async def cancel_build(build: OwnedBuild, db: SessionDep):
         # Finish here rather than blocking the project on an inactive build.
         was_pending = build.status == BuildStatus.PENDING.value
         build.status = BuildStatus.CANCELLED.value
+        build.cancel_requested = False
+        build.pause_requested = False
         build.completed_at = utcnow()
         build.failure_summary = "cancelled before start" if was_pending else "cancelled while paused"
         project = await db.get(Project, build.project_id)

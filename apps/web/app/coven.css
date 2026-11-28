@@ -38,8 +38,12 @@
   cursor: pointer;
 }
 .coven-workspace button:disabled {
-  cursor: wait;
+  cursor: not-allowed;
   opacity: 0.6;
+}
+.coven-workspace button:disabled[aria-busy="true"],
+.coven-workspace [aria-busy="true"] button:disabled {
+  cursor: wait;
 }
 .coven-workspace a {
   color: inherit;
@@ -1304,7 +1308,365 @@
     scroll-behavior: auto !important;
   }
   .coven-project-card:hover,
-  .coven-button:hover:not(:disabled) {
+  .coven-button:hover:not(:disabled),
+  .coven-button:active:not(:disabled),
+  .coven-secondary-button:active:not(:disabled),
+  .coven-icon-button:active:not(:disabled),
+  .coven-tree-action-btn:active:not(:disabled),
+  .coven-text-button:active:not(:disabled),
+  .coven-filter-tabs button:active:not(:disabled),
+  .coven-view-switch button:active:not(:disabled),
+  .coven-discovery-filters button:active:not(:disabled),
+  .coven-device-controls > button:active:not(:disabled) {
     transform: none;
   }
+  .coven-planning-track i {
+    width: 55% !important;
+    opacity: 0.85;
+  }
+}
+
+/* Shared press response, status banners, operation progress, drafts, and haptics */
+.coven-button:active:not(:disabled) {
+  transform: translateY(0) scale(0.985);
+  background: #f29d66;
+}
+.coven-secondary-button:active:not(:disabled),
+.coven-icon-button:active:not(:disabled),
+.coven-tree-action-btn:active:not(:disabled) {
+  transform: scale(0.98);
+  background: #201a27;
+  border-color: var(--coven-accent);
+}
+.coven-text-button:active:not(:disabled),
+.coven-filter-tabs button:active:not(:disabled),
+.coven-view-switch button:active:not(:disabled),
+.coven-discovery-filters button:active:not(:disabled),
+.coven-device-controls > button:active:not(:disabled) {
+  transform: scale(0.98);
+  opacity: 0.88;
+}
+
+.coven-notice-inline {
+  margin: 0 0 14px;
+  min-height: 0;
+}
+.coven-notice-inline:empty {
+  display: none;
+}
+
+.coven-panel-heading-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.coven-draft-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 5px;
+  font-size: 10px;
+  font-weight: 650;
+  border: 1px solid var(--coven-line);
+  background: #26202e;
+  color: var(--coven-muted);
+}
+.coven-draft-badge.is-unsaved {
+  color: #f6c789;
+  background: #3b2e21;
+  border-color: #6b4e2f;
+}
+.coven-draft-badge.is-saved {
+  color: #a5d4b1;
+  background: #23372b;
+  border-color: #365340;
+}
+
+.coven-status-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--coven-line);
+  background: #251e2c;
+  color: var(--coven-ink);
+  font-size: 12px;
+  margin-bottom: 16px;
+}
+.coven-status-banner > svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.coven-status-banner-body {
+  flex: 1;
+  min-width: 0;
+}
+.coven-status-banner-body pre {
+  margin-top: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 11px;
+}
+.coven-status-banner.is-success {
+  border-color: #42664c;
+  background: #23372b;
+  color: #c1e1c8;
+}
+.coven-status-banner.is-warning {
+  border-color: #6b4e2f;
+  background: #3b2e21;
+  color: #f6c789;
+}
+.coven-status-banner.is-error {
+  border-color: #79515a;
+  background: #3e232a;
+  color: #ffcecb;
+}
+.coven-status-banner.is-info {
+  border-color: #5a4668;
+  background: #282032;
+  color: #e4d8ee;
+}
+.coven-status-banner .coven-text-button {
+  min-height: 28px;
+  flex-shrink: 0;
+}
+
+.coven-op-status {
+  margin-top: 18px;
+  padding: 14px 16px;
+  border: 1px solid #594462;
+  border-radius: 9px;
+  background: #1f1927;
+}
+.coven-op-status.is-compact {
+  margin: 10px 0 0;
+  padding: 11px 12px;
+}
+.coven-op-status-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+  font-size: 12px;
+}
+.coven-op-status-phase {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--coven-ink);
+  font-weight: 600;
+}
+.coven-op-status-phase svg {
+  color: var(--coven-accent);
+  flex-shrink: 0;
+}
+.coven-op-status-elapsed {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--coven-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+.coven-op-status-desc,
+.coven-op-status-delay {
+  margin-top: 9px;
+  font-size: 11px;
+  color: var(--coven-muted);
+  line-height: 1.6;
+}
+.coven-op-status-delay {
+  color: #f6c789;
+}
+.coven-op-status-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--coven-line);
+}
+.coven-op-status-actions .coven-text-button {
+  min-height: 30px;
+}
+.coven-op-status-actions span {
+  font-size: 10px;
+  color: var(--coven-muted);
+}
+
+.coven-inline-hint {
+  margin-top: 8px;
+  color: var(--coven-muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.coven-repo-feedback {
+  margin-top: 9px;
+  font-size: 11px;
+  color: #a5d4b1;
+}
+
+.coven-download-ready {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #a5d4b1 !important;
+  font-size: 11px !important;
+  margin-top: 7px;
+  max-width: 280px;
+  line-height: 1.5;
+}
+.coven-download-ready svg {
+  flex-shrink: 0;
+}
+.coven-download-error {
+  color: #ffb5b2 !important;
+  font-size: 11px;
+  max-width: 260px;
+  margin-top: 8px;
+}
+
+.coven-control-pending {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  align-items: center;
+  color: #f6c789;
+  font-size: 11px;
+  margin-top: 16px;
+}
+.coven-control-pending .coven-text-button {
+  min-height: 28px;
+}
+
+.coven-legacy-stages-note {
+  margin-top: 18px;
+  border: 1px solid var(--coven-line);
+  border-radius: 9px;
+  background: #1e1825;
+  padding: 10px 14px;
+}
+.coven-legacy-stages-note summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  list-style: none;
+  font-size: 12px;
+  color: var(--coven-muted);
+  min-height: 32px;
+}
+.coven-legacy-stages-note summary::-webkit-details-marker {
+  display: none;
+}
+.coven-legacy-stages-note summary .coven-stage-chevron {
+  margin-left: auto;
+}
+.coven-legacy-stages-note[open] summary .coven-stage-chevron {
+  transform: rotate(180deg);
+}
+.coven-legacy-stages-note > div {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--coven-line);
+  font-size: 11px;
+  color: var(--coven-muted);
+  line-height: 1.6;
+}
+.coven-legacy-stages-note ul {
+  margin-top: 8px;
+  display: grid;
+  gap: 5px;
+}
+.coven-legacy-stages-note li strong {
+  color: var(--coven-ink);
+}
+
+.coven-new-reply-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 6px 20px 0;
+  padding: 6px 12px;
+  border: 1px solid #6a4d3c;
+  border-radius: 999px;
+  background: #33251f;
+  color: var(--coven-accent);
+  font-size: 11px;
+  font-weight: 650;
+  align-self: center;
+}
+.coven-new-reply-btn:hover {
+  border-color: var(--coven-accent);
+}
+
+.coven-haptics-pref {
+  border-top: 1px solid var(--coven-line);
+  border-bottom: 1px solid var(--coven-line);
+  padding: 14px 0;
+  margin: 0 0 16px;
+}
+.coven-haptics-pref-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.coven-haptics-pref-copy {
+  min-width: 0;
+}
+.coven-haptics-pref-copy span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--coven-ink);
+}
+.coven-haptics-pref-copy small {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--coven-muted);
+  line-height: 1.5;
+}
+.coven-popover button.coven-haptics-switch {
+  width: auto;
+  min-width: 48px;
+  justify-content: center;
+  padding: 5px 10px;
+  font-size: 11px;
+  font-weight: 650;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+.coven-popover button.coven-haptics-switch.is-on {
+  border-color: #42664c;
+  background: #23372b;
+  color: #a5d4b1;
+}
+.coven-haptics-actions {
+  margin-top: 8px;
+}
+.coven-popover .coven-haptics-actions button {
+  width: auto;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  min-height: 28px;
+  color: var(--coven-accent);
+}
+.coven-haptics-note {
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--coven-muted);
+  line-height: 1.5;
 }

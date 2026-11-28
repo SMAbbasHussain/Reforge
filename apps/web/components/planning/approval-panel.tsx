@@ -14,12 +14,25 @@ import type { ProjectPlanning } from "./use-project-planning";
 import { formatProjectDate } from "@/lib/project-presentation";
 
 export function ApprovalPanel({ state }: { state: ProjectPlanning }) {
+  const archived = state.data?.project.status === "archived";
   const disabled =
     state.busy !== null ||
     !!state.loadError ||
     !!state.pendingBuild ||
-    state.data?.project.status === "archived";
+    archived;
   const rejected = state.decision?.status === "rejected";
+
+  const lockHint = archived
+    ? "This project is archived; decisions and builds are locked."
+    : state.loadError
+      ? "Refresh the workspace before making a decision."
+      : state.pendingBuild
+        ? "Approval actions and new builds wait until the active build finishes."
+        : state.busy !== null &&
+            !["approve", "reject", "build"].includes(state.busy)
+          ? "Wait for the current planning action to finish."
+          : "";
+
   return (
     <aside
       className="coven-approval-aside"
@@ -84,6 +97,7 @@ export function ApprovalPanel({ state }: { state: ProjectPlanning }) {
               type="button"
               className="coven-button"
               disabled={disabled}
+              aria-busy={state.busy === "approve"}
               onClick={() => void state.decide("granted")}
             >
               {state.busy === "approve" ? (
@@ -103,6 +117,7 @@ export function ApprovalPanel({ state }: { state: ProjectPlanning }) {
               type="button"
               className="coven-reject-button"
               disabled={disabled}
+              aria-busy={state.busy === "reject"}
               onClick={() => void state.decide("rejected")}
             >
               {state.busy === "reject"
@@ -116,6 +131,7 @@ export function ApprovalPanel({ state }: { state: ProjectPlanning }) {
             type="button"
             className="coven-button"
             disabled={disabled}
+            aria-busy={state.busy === "build"}
             onClick={() => void state.startBuild()}
           >
             {state.busy === "build" ? (
@@ -141,6 +157,7 @@ export function ApprovalPanel({ state }: { state: ProjectPlanning }) {
             <ArrowRight size={16} aria-hidden="true" />
           </Link>
         )}
+        {lockHint && <p className="coven-inline-hint">{lockHint}</p>}
         <Link
           className="coven-text-button"
           href={`/projects/${state.data!.project.id}?view=idea`}
@@ -212,6 +229,7 @@ export function ApprovalPanel({ state }: { state: ProjectPlanning }) {
                             void state.decideApproval(row.id, "granted")
                           }
                           disabled={state.busy !== null || !!state.loadError}
+                          aria-busy={state.busy === `approval-${row.id}`}
                         >
                           Grant
                         </button>
@@ -222,6 +240,7 @@ export function ApprovalPanel({ state }: { state: ProjectPlanning }) {
                             void state.decideApproval(row.id, "rejected")
                           }
                           disabled={state.busy !== null || !!state.loadError}
+                          aria-busy={state.busy === `approval-${row.id}`}
                         >
                           Reject
                         </button>

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
+  ArrowDown,
   Check,
   CircleAlert,
   ExternalLink,
@@ -12,7 +13,18 @@ import {
   Smartphone,
   Sparkles,
 } from "lucide-react";
-import { api, type PreviewChatMessage, type PreviewInfo } from "@/lib/api";
+import { useReducedMotion } from "motion/react";
+import { OperationStatus } from "@/components/feedback/operation-status";
+import {
+  api,
+  ApiError,
+  type PreviewChatMessage,
+  type PreviewInfo,
+} from "@/lib/api";
+import { triggerHaptic } from "@/lib/haptics";
+import { useOperationStatus } from "@/lib/use-operation-status";
+
+const MAX_CHAT_LENGTH = 2000;
 
 export function PreviewWorkspace({
   buildId,
@@ -21,6 +33,7 @@ export function PreviewWorkspace({
   buildId: string;
   onUpdated: (message: string) => void;
 }) {
+  const reducedMotion = useReducedMotion();
   const [device, setDevice] = useState("desktop");
   const [revision, setRevision] = useState(0);
   const [refresh, setRefresh] = useState(0);
@@ -39,17 +52,29 @@ export function PreviewWorkspace({
   const [busy, setBusy] = useState(false);
   const [chatError, setChatError] = useState("");
   const [chatNotice, setChatNotice] = useState("");
+  const [hasUnreadReply, setHasUnreadReply] = useState(false);
   const requestBusy = useRef(false);
+  const chatAbort = useRef<AbortController | null>(null);
   const launchBusy = useRef(false);
   const active = useRef(true);
   const log = useRef<HTMLDivElement>(null);
+  const nearBottomRef = useRef(true);
   const url = `${api.previewUrl(buildId, revision)}${revision ? "&" : "?"}view=${refresh}`;
+
+  const chatStatus = useOperationStatus({
+    active: busy,
+    mode: "preview",
+    initialPhase: "Applying your request…",
+  });
+
   useEffect(() => {
     active.current = true;
     return () => {
       active.current = false;
+      chatAbort.current?.abort();
     };
   }, []);
+
   useEffect(() => {
     let mounted = true;
     setInfoError("");
@@ -65,6 +90,7 @@ export function PreviewWorkspace({
       mounted = false;
     };
   }, [buildId, infoAttempt]);
+
   useEffect(() => {
     const controller = new AbortController();
     setFrameState("checking");
@@ -98,15 +124,58 @@ export function PreviewWorkspace({
       });
     return () => controller.abort();
   }, [url]);
+
+  function scrollLogToBottom() {
+    const area = log.current;
+    if (!area) return;
+    area.scrollTo({
+      top: area.scrollHeight,
+      behavior: reducedMotion ? "instant" : "smooth",
+    });
+    nearBottomRef.current = true;
+    setHasUnreadReply(false);
+  }
+
+  function handleLogScroll() {
+    const area = log.current;
+    if (!area) return;
+    const isNear = area.scrollHeight - area.scrollTop - area.clientHeight <= 48;
+    nearBottomRef.current = isNear;
+    if (isNear && hasUnreadReply) {
+      setHasUnreadReply(false);
+    }
+  }
+
   useEffect(() => {
     const area = log.current;
-    if (area && (messages.length > 0 || busy || chatError))
-      area.scrollTop = area.scrollHeight;
-  }, [messages, busy, chatError]);
+    if (!area) return;
+    const hasActivity = messages.length > 0 || busy || chatError;
+    if (!hasActivity) return;
+    if (nearBottomRef.current) {
+      area.scrollTo({
+        top: area.scrollHeight,
+        behavior: reducedMotion ? "instant" : "smooth",
+      });
+    } else if (
+      messages.length > 0 &&
+      messages[messages.length - 1]?.role === "assistant"
+    ) {
+      setHasUnreadReply(true);
+    }
+  }, [messages, busy, chatError, reducedMotion]);
+
+  function stopWaiting() {
+    chatAbort.current?.abort();
+  }
+
   async function send() {
     const instruction = input.trim();
     if (!instruction || requestBusy.current) return;
     requestBusy.current = true;
+    const controller = new AbortController();
+    chatAbort.current = controller;
+    nearBottomRef.current = true;
+    setHasUnreadReply(false);
     setBusy(true);
     setChatError("");
     setChatNotice("");
@@ -116,7 +185,9 @@ export function PreviewWorkspace({
     ];
     setMessages(history);
     try {
-      const result = await api.previewChat(buildId, instruction, history);
+      const result = await api.previewChat(buildId, instruction, history, {
+        signal: controller.signal,
+      });
       if (!active.current) return;
       setMessages([...history, { role: "assistant", content: result.reply }]);
       setInput("");
@@ -124,20 +195,30 @@ export function PreviewWorkspace({
         setRevision(result.revision);
         setRefresh((value) => value + 1);
         setChatNotice(`Update applied · revision ${result.revision}.`);
+        triggerHaptic("confirm");
         onUpdated(
           "Preview updated. New code and runnable downloads include this change; source snapshots and reports remain from the original build.",
         );
       } else setChatNotice("The agent replied without applying a change.");
     } catch (caught) {
-      if (active.current)
+      if (!active.current) return;
+      if (caught instanceof ApiError && caught.code === "request_aborted") {
+        setChatNotice(
+          "Stopped waiting in your browser. Your request is kept below; reload the preview to see if the edit finished.",
+        );
+      } else {
+        triggerHaptic("error");
         setChatError(
           `${caught instanceof Error ? caught.message : "The update could not be applied."} Your request is kept below. Check the preview before trying again.`,
         );
+      }
     } finally {
+      chatAbort.current = null;
       requestBusy.current = false;
       if (active.current) setBusy(false);
     }
   }
+
   async function launch() {
     if (launchBusy.current) return;
     launchBusy.current = true;
@@ -168,6 +249,7 @@ export function PreviewWorkspace({
       if (active.current) setLaunching(false);
     }
   }
+
   return (
     <section aria-label="Application preview and customization">
       <div className="coven-explorer-section-heading">
@@ -297,6 +379,7 @@ export function PreviewWorkspace({
               className="coven-text-button"
               type="button"
               disabled={launching}
+              aria-busy={launching}
               onClick={() => void launch()}
             >
               {launching ? (
@@ -350,6 +433,7 @@ export function PreviewWorkspace({
           <div
             className="coven-customize-log"
             ref={log}
+            onScroll={handleLogScroll}
             role="log"
             aria-label="Customization conversation"
             aria-live="polite"
@@ -390,17 +474,26 @@ export function PreviewWorkspace({
                 <p>{message.content}</p>
               </div>
             ))}
-            {busy && (
-              <p className="coven-chat-working">
-                <LoaderCircle
-                  size={15}
-                  className="coven-spin"
-                  aria-hidden="true"
-                />
-                Applying your request…
-              </p>
-            )}
+            <OperationStatus
+              active={busy}
+              compact
+              phase={chatStatus.phase}
+              elapsedLabel={chatStatus.elapsedLabel}
+              isDelayed={chatStatus.isDelayed}
+              isVeryDelayed={chatStatus.isVeryDelayed}
+              onStopWaiting={stopWaiting}
+            />
           </div>
+          {hasUnreadReply && (
+            <button
+              type="button"
+              className="coven-new-reply-btn"
+              onClick={scrollLogToBottom}
+            >
+              <ArrowDown size={13} aria-hidden="true" />
+              New reply
+            </button>
+          )}
           {chatError && (
             <p className="coven-chat-feedback has-error" role="alert">
               {chatError}
@@ -425,18 +518,25 @@ export function PreviewWorkspace({
             <textarea
               id="preview-instruction"
               rows={3}
-              maxLength={8000}
+              maxLength={MAX_CHAT_LENGTH}
               placeholder="e.g. Use a warmer color palette…"
               value={input}
               onChange={(event) => setInput(event.target.value)}
               disabled={busy}
             />
+            {input.length >= 1500 && (
+              <p className="coven-inline-hint">
+                {input.length.toLocaleString()} /{" "}
+                {MAX_CHAT_LENGTH.toLocaleString()} characters
+              </p>
+            )}
             <div>
               <small>Conversation stays in this visit.</small>
               <button
                 className="coven-button"
                 type="submit"
                 disabled={busy || !input.trim()}
+                aria-busy={busy}
               >
                 {busy ? (
                   <LoaderCircle
@@ -450,6 +550,11 @@ export function PreviewWorkspace({
                 {busy ? "Applying…" : "Apply change"}
               </button>
             </div>
+            {!busy && !input.trim() && (
+              <p className="coven-inline-hint">
+                Describe a change above to enable Apply change.
+              </p>
+            )}
           </form>
         </aside>
       </div>

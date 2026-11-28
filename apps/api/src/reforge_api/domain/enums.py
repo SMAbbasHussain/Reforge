@@ -87,6 +87,8 @@ STAGE_ORDER: list[BuildStage] = [
     BuildStage.ARTIFACT_PACKAGING,
 ]
 
+BUILD_PIPELINE_VERSION = "2.1"
+
 
 class ApprovedStage(StrEnum):
     """Human approval gates from docs 15.1."""

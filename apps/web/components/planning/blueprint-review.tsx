@@ -12,7 +12,9 @@ import {
   LoaderCircle,
   ShieldCheck,
   TriangleAlert,
+  Undo2,
 } from "lucide-react";
+import { StatusBanner } from "@/components/feedback/status-banner";
 import type { BlueprintPresentation } from "@/lib/api";
 import type { ProjectPlanning } from "./use-project-planning";
 import { formatProjectDate } from "@/lib/project-presentation";
@@ -27,11 +29,13 @@ type Tab = (typeof tabs)[number]["id"];
 
 export function BlueprintReview({ state }: { state: ProjectPlanning }) {
   const [tab, setTab] = useState<Tab>("overview");
+  const [localResetUndo, setLocalResetUndo] = useState<string | null>(null);
   const current = state.current!;
   const doc = current.document;
   const requirements = doc.requirements ?? [];
   const modules = doc.modules ?? [];
-  const presentation = (doc.metadata?.presentation ?? null) as BlueprintPresentation | null;
+  const presentation = (doc.metadata?.presentation ??
+    null) as BlueprintPresentation | null;
   const originalIdea =
     typeof doc.metadata?.idea === "string" ? doc.metadata.idea.trim() : "";
   const userRepositories = Array.isArray(doc.metadata?.user_repositories)
@@ -55,6 +59,30 @@ export function BlueprintReview({ state }: { state: ProjectPlanning }) {
     "No description recorded in this blueprint.";
   const disabled =
     state.busy !== null || !!state.loadError || !!state.pendingBuild;
+
+  const saveDisabledReason = state.busy === "save"
+    ? ""
+    : state.loadError
+      ? "Refresh the workspace before saving."
+      : state.pendingBuild
+        ? "Editing is locked while a build is active."
+        : state.busy !== null
+          ? "Wait for the current action to finish."
+          : !state.editorDirty
+            ? "Make a JSON edit above to enable saving a new version."
+            : "";
+
+  function resetEditsWithUndo() {
+    setLocalResetUndo(state.editor);
+    state.setEditor(state.sourceJson);
+  }
+
+  function undoResetEdits() {
+    if (localResetUndo === null) return;
+    state.setEditor(localResetUndo);
+    setLocalResetUndo(null);
+  }
+
   function changeTab(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     const next =
       event.key === "ArrowRight"
@@ -83,7 +111,12 @@ export function BlueprintReview({ state }: { state: ProjectPlanning }) {
           <h2 id="blueprint-title">{reviewHeading}</h2>
           <p>{reviewSubheading}</p>
         </div>
-        <span className="coven-status neutral">Version {current.version}</span>
+        <div className="coven-panel-heading-meta">
+          {state.editorDirty && (
+            <span className="coven-draft-badge is-unsaved">Unsaved edits</span>
+          )}
+          <span className="coven-status neutral">Version {current.version}</span>
+        </div>
       </div>
       <div
         className="coven-blueprint-tabs"
@@ -124,7 +157,8 @@ export function BlueprintReview({ state }: { state: ProjectPlanning }) {
                 <h3>{overviewHeading}</h3>
                 <p>{overviewSummary}</p>
                 {originalIdea &&
-                  originalIdea.toLowerCase() !== overviewSummary.toLowerCase() && (
+                  originalIdea.toLowerCase() !==
+                    overviewSummary.toLowerCase() && (
                     <details className="coven-original-idea">
                       <summary>
                         Original prompt{" "}
@@ -395,16 +429,39 @@ export function BlueprintReview({ state }: { state: ProjectPlanning }) {
                 </dd>
               </div>
             </dl>
-            <details className="coven-json-editor">
+            <details className="coven-json-editor" open={state.editorDirty}>
               <summary>
                 <Code2 size={17} aria-hidden="true" />
                 Advanced blueprint JSON editor{" "}
+                <span
+                  className={`coven-draft-badge ${state.editorDirty ? "is-unsaved" : "is-saved"}`}
+                >
+                  {state.editorDirty ? "Unsaved edits" : "Saved"}
+                </span>
                 <ChevronDown size={15} aria-hidden="true" />
               </summary>
               <p>
                 Saving creates a new version for review. Material changes need
                 fresh approval.
               </p>
+              {state.editorDraftRestored && (
+                <StatusBanner
+                  tone="info"
+                  message="Restored unsaved blueprint JSON edits from this browser."
+                  actionLabel="Discard draft"
+                  onAction={state.discardEditorDraft}
+                  actionDisabled={disabled}
+                />
+              )}
+              {state.discardedEditorUndo !== null && (
+                <StatusBanner
+                  tone="info"
+                  message="Local JSON draft discarded."
+                  actionLabel="Undo discard"
+                  onAction={state.undoDiscardEditorDraft}
+                  actionDisabled={disabled}
+                />
+              )}
               <label className="coven-field-label" htmlFor="blueprint-json">
                 Blueprint JSON
               </label>
@@ -412,25 +469,41 @@ export function BlueprintReview({ state }: { state: ProjectPlanning }) {
                 id="blueprint-json"
                 spellCheck={false}
                 value={state.editor}
-                onChange={(event) => state.setEditor(event.target.value)}
+                onChange={(event) => {
+                  setLocalResetUndo(null);
+                  state.setEditor(event.target.value);
+                }}
                 disabled={disabled}
                 rows={16}
               />
+              {localResetUndo !== null && !state.editorDirty && (
+                <div className="coven-example-feedback" role="status">
+                  Edits reset to saved blueprint v{current.version}.
+                  <button
+                    type="button"
+                    className="coven-text-button"
+                    disabled={disabled}
+                    onClick={undoResetEdits}
+                  >
+                    <Undo2 size={14} aria-hidden="true" />
+                    Undo
+                  </button>
+                </div>
+              )}
               <div>
                 <button
                   type="button"
                   className="coven-secondary-button"
-                  onClick={() => state.setEditor(JSON.stringify(doc, null, 2))}
-                  disabled={disabled}
+                  onClick={resetEditsWithUndo}
+                  disabled={disabled || !state.editorDirty}
                 >
                   Reset edits
                 </button>
                 <button
                   type="button"
                   className="coven-button"
-                  disabled={
-                    disabled || state.editor === JSON.stringify(doc, null, 2)
-                  }
+                  disabled={disabled || !state.editorDirty}
+                  aria-busy={state.busy === "save"}
                   onClick={() => void state.saveEdits()}
                 >
                   {state.busy === "save" ? (
@@ -445,6 +518,9 @@ export function BlueprintReview({ state }: { state: ProjectPlanning }) {
                   {state.busy === "save" ? "Saving…" : "Save as new version"}
                 </button>
               </div>
+              {saveDisabledReason && (
+                <p className="coven-inline-hint">{saveDisabledReason}</p>
+              )}
             </details>
             <details className="coven-version-history">
               <summary>

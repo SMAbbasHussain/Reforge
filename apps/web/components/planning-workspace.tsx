@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -27,6 +27,7 @@ import { ApprovalPanel } from "@/components/planning/approval-panel";
 import { CandidateDiscovery } from "@/components/planning/candidate-discovery";
 
 export function PlanningWorkspace({ projectId }: { projectId: string }) {
+  const router = useRouter();
   const state = useProjectPlanning(projectId);
   const params = useSearchParams();
   const requestedView = params.get("view");
@@ -41,6 +42,8 @@ export function PlanningWorkspace({ projectId }: { projectId: string }) {
   const base = `/projects/${projectId}`;
   const heading = useRef<HTMLHeadingElement>(null);
   const feedback = useRef<HTMLDivElement>(null);
+  const leaveDialog = useRef<HTMLDialogElement>(null);
+  const [pendingNavHref, setPendingNavHref] = useState<string | null>(null);
   const hasLoaded = !!state.data;
   useEffect(() => {
     if (hasLoaded) heading.current?.focus({ preventScroll: true });
@@ -48,6 +51,43 @@ export function PlanningWorkspace({ projectId }: { projectId: string }) {
   useEffect(() => {
     if (state.error) feedback.current?.focus();
   }, [state.error]);
+
+  function handleNavigationAttempt(event: MouseEvent<HTMLDivElement>) {
+    if (
+      !state.hasUnsavedChanges ||
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    ) {
+      return;
+    }
+    const anchor = (event.target as HTMLElement | null)?.closest(
+      "a[href]",
+    ) as HTMLAnchorElement | null;
+    if (!anchor || anchor.hasAttribute("download") || anchor.target === "_blank")
+      return;
+    let targetUrl: URL;
+    try {
+      targetUrl = new URL(anchor.href, window.location.href);
+    } catch {
+      return;
+    }
+    if (
+      targetUrl.origin === window.location.origin &&
+      targetUrl.pathname !== window.location.pathname
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      setPendingNavHref(
+        `${targetUrl.pathname}${targetUrl.search}${targetUrl.hash}`,
+      );
+      leaveDialog.current?.showModal();
+    }
+  }
+
   const title =
     view === "idea"
       ? "What shall we bring to life?"
@@ -61,7 +101,10 @@ export function PlanningWorkspace({ projectId }: { projectId: string }) {
         ? "Explore the components that could bring your blueprint to life."
         : "Make sure the blueprint feels like your idea before the build begins.";
   return (
-    <div className="coven-workspace coven-planning">
+    <div
+      className="coven-workspace coven-planning"
+      onClickCapture={handleNavigationAttempt}
+    >
       <a className="coven-skip-link" href="#planning-main">
         Skip to planning
       </a>
@@ -94,18 +137,24 @@ export function PlanningWorkspace({ projectId }: { projectId: string }) {
               {presentProject(state.data.project).label}
             </span>
           )}
+          {state.hasUnsavedChanges && (
+            <span className="coven-draft-badge is-unsaved" role="status">
+              Unsaved draft
+            </span>
+          )}
           <button
             type="button"
             className="coven-text-button"
             onClick={() => void state.refresh()}
             disabled={state.busy !== null || state.loading}
+            aria-busy={state.busy === "refresh"}
           >
             <RefreshCw
               size={14}
               className={state.busy === "refresh" ? "coven-spin" : ""}
               aria-hidden="true"
             />
-            Refresh
+            {state.busy === "refresh" ? "Refreshing…" : "Refresh"}
           </button>
         </div>
         {state.data && (
@@ -210,6 +259,54 @@ export function PlanningWorkspace({ projectId }: { projectId: string }) {
           </>
         ) : null}
       </main>
+      <dialog
+        ref={leaveDialog}
+        className="coven-build-dialog"
+        aria-labelledby="unsaved-leave-title"
+        aria-describedby="unsaved-leave-desc"
+      >
+        <h2 id="unsaved-leave-title">Leave with unsaved changes?</h2>
+        <p id="unsaved-leave-desc">
+          Your edited idea, repository links, or blueprint JSON have not been
+          submitted yet. Keeping your local draft lets you restore them when you
+          return.
+        </p>
+        <form method="dialog">
+          <button
+            className="coven-secondary-button"
+            type="submit"
+            autoFocus
+            onClick={() => setPendingNavHref(null)}
+          >
+            Stay here
+          </button>
+          <button
+            className="coven-secondary-button"
+            type="button"
+            onClick={() => {
+              const href = pendingNavHref;
+              setPendingNavHref(null);
+              leaveDialog.current?.close();
+              if (href) router.push(href);
+            }}
+          >
+            Leave (keep local draft)
+          </button>
+          <button
+            className="coven-cancel-confirm"
+            type="button"
+            onClick={() => {
+              const href = pendingNavHref;
+              setPendingNavHref(null);
+              state.discardAllDrafts();
+              leaveDialog.current?.close();
+              if (href) router.push(href);
+            }}
+          >
+            Discard &amp; leave
+          </button>
+        </form>
+      </dialog>
     </div>
   );
 }

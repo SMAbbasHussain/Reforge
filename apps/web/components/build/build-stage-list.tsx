@@ -5,15 +5,18 @@ import {
   ChevronDown,
   Circle,
   CircleAlert,
+  Info,
   LoaderCircle,
   RotateCcw,
 } from "lucide-react";
 import type { BuildTimelineState } from "./use-build-timeline";
-import { BUILD_STAGES, stageDuration } from "./build-presentation";
+import { resolveBuildStagePlan, stageDuration } from "./build-presentation";
 
 export function BuildStageList({ state }: { state: BuildTimelineState }) {
   const build = state.build!;
   const disabled = state.busy !== null || !!state.intent || !!state.loadError;
+  const stagePlan = resolveBuildStagePlan(build);
+
   return (
     <section className="coven-build-stages" aria-labelledby="stages-title">
       <div className="coven-section-heading">
@@ -21,10 +24,17 @@ export function BuildStageList({ state }: { state: BuildTimelineState }) {
           <h2 id="stages-title">The build, step by step.</h2>
           <p>Open any stage to inspect its result and execution details.</p>
         </div>
-        <span>{BUILD_STAGES.length} stages</span>
+        <span>
+          {stagePlan.stages.length} stages
+          {stagePlan.pipelineVersion
+            ? ` · v${stagePlan.pipelineVersion}`
+            : stagePlan.isLegacyDerived
+              ? " · recorded plan"
+              : ""}
+        </span>
       </div>
       <ol>
-        {BUILD_STAGES.map((stage, index) => {
+        {stagePlan.stages.map((stage, index) => {
           const info = build.stages[stage.key];
           const status = info?.status ?? "pending";
           const running = status === "running" && build.status === "running";
@@ -116,6 +126,7 @@ export function BuildStageList({ state }: { state: BuildTimelineState }) {
                         type="button"
                         className="coven-secondary-button"
                         disabled={disabled}
+                        aria-busy={state.busy === "retry"}
                         onClick={() => state.control("retry", stage.key)}
                       >
                         <RotateCcw size={14} aria-hidden="true" />
@@ -129,6 +140,39 @@ export function BuildStageList({ state }: { state: BuildTimelineState }) {
           );
         })}
       </ol>
+      {stagePlan.omittedCurrentStages.length > 0 && (
+        <details className="coven-legacy-stages-note">
+          <summary>
+            <Info size={14} aria-hidden="true" />
+            <span>
+              {stagePlan.omittedCurrentStages.length} newer pipeline{" "}
+              {stagePlan.omittedCurrentStages.length === 1
+                ? "stage"
+                : "stages"}{" "}
+              did not apply to this build
+            </span>
+            <ChevronDown
+              size={14}
+              className="coven-stage-chevron"
+              aria-hidden="true"
+            />
+          </summary>
+          <div>
+            <p>
+              This build completed under an earlier pipeline plan. Newer stages
+              below were not part of that plan and are excluded from this
+              build’s completion count:
+            </p>
+            <ul>
+              {stagePlan.omittedCurrentStages.map((stage) => (
+                <li key={stage.key}>
+                  <strong>{stage.label}</strong> — Not in this pipeline version
+                </li>
+              ))}
+            </ul>
+          </div>
+        </details>
+      )}
     </section>
   );
 }

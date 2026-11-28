@@ -93,6 +93,7 @@ export function BuildTimeline({ projectId }: { projectId: string }) {
             type="button"
             className="coven-text-button"
             disabled={state.busy !== null || state.loading}
+            aria-busy={state.busy === "refresh"}
             onClick={() => void state.manualRefresh()}
           >
             <RefreshCw

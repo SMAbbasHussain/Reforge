@@ -14,6 +14,7 @@ import {
   Sparkles,
   Star,
 } from "lucide-react";
+import { OperationStatus } from "@/components/feedback/operation-status";
 import type { Candidate } from "@/lib/api";
 import type { ProjectPlanning } from "./use-project-planning";
 
@@ -26,7 +27,9 @@ type DecisionFilter =
 
 function stringList(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
-  return value.filter((item): item is string => typeof item === "string" && !!item.trim());
+  return value.filter(
+    (item): item is string => typeof item === "string" && !!item.trim(),
+  );
 }
 
 function evidenceText(evidence: Record<string, unknown>, key: string): string {
@@ -118,6 +121,19 @@ export function CandidateDiscovery({ state }: { state: ProjectPlanning }) {
     });
   }, [allCandidates, filter, search, modules]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const discoverDisabled =
+    state.busy !== null || !!state.loadError || !!state.pendingBuild;
+  const discoverReason =
+    state.busy === "discovery"
+      ? ""
+      : state.loadError
+        ? "Refresh the workspace before running discovery."
+        : state.pendingBuild
+          ? "Discovery is unavailable while a build is active."
+          : state.busy !== null
+            ? "Wait for the current planning action to finish."
+            : "";
+
   return (
     <section
       className="coven-planning-panel coven-discovery-panel"
@@ -135,9 +151,8 @@ export function CandidateDiscovery({ state }: { state: ProjectPlanning }) {
           className="coven-button"
           type="button"
           onClick={() => void state.discover()}
-          disabled={
-            state.busy !== null || !!state.loadError || !!state.pendingBuild
-          }
+          disabled={discoverDisabled}
+          aria-busy={state.busy === "discovery"}
         >
           {state.busy === "discovery" ? (
             <LoaderCircle size={16} className="coven-spin" aria-hidden="true" />
@@ -147,10 +162,21 @@ export function CandidateDiscovery({ state }: { state: ProjectPlanning }) {
           {state.busy === "discovery" ? "Searching…" : "Run discovery"}
         </button>
       </div>
+      {discoverReason && <p className="coven-inline-hint">{discoverReason}</p>}
       <p className="coven-discovery-note">
         Discovery evaluates open-source repositories (and any reference links
         you supplied during planning) for blueprint v{state.current!.version}.
       </p>
+
+      <OperationStatus
+        active={state.busy === "discovery"}
+        phase={state.discoveryStatus.phase}
+        elapsedLabel={state.discoveryStatus.elapsedLabel}
+        isDelayed={state.discoveryStatus.isDelayed}
+        isVeryDelayed={state.discoveryStatus.isVeryDelayed}
+        onStopWaiting={state.stopWaiting}
+        description="Evaluating repositories against your blueprint modules, licenses, and target chassis."
+      />
 
       {selectedCandidates.length > 0 && (
         <div
@@ -249,7 +275,11 @@ export function CandidateDiscovery({ state }: { state: ProjectPlanning }) {
         </div>
       )}
 
-      <div className="coven-discovery-filters" role="group" aria-label="Filter candidates by decision">
+      <div
+        className="coven-discovery-filters"
+        role="group"
+        aria-label="Filter candidates by decision"
+      >
         {(
           [
             ["all", `All (${counts.all})`],
@@ -267,6 +297,7 @@ export function CandidateDiscovery({ state }: { state: ProjectPlanning }) {
             key={id}
             type="button"
             className={filter === id ? "is-active" : ""}
+            aria-pressed={filter === id}
             onClick={() => setFilter(id)}
           >
             {label}
@@ -380,7 +411,9 @@ export function CandidateDiscovery({ state }: { state: ProjectPlanning }) {
                       <Check size={15} aria-hidden="true" />
                       <div>
                         <strong>
-                          {isSelected ? "Why selected & what was used" : "Why shortlisted"}
+                          {isSelected
+                            ? "Why selected & what was used"
+                            : "Why shortlisted"}
                         </strong>
                         <p>{whyTextFor(candidate)}</p>
                         {usage && (

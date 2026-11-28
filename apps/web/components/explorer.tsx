@@ -80,6 +80,7 @@ export function Explorer({ projectId }: { projectId: string }) {
             type="button"
             className="coven-text-button"
             disabled={state.refreshing}
+            aria-busy={state.refreshing}
             onClick={() => void state.refresh()}
           >
             <RefreshCw
@@ -113,6 +114,7 @@ export function Explorer({ projectId }: { projectId: string }) {
               url={api.codeDownloadUrl(build.id)}
               label="Download source (.zip)"
               filename="reforge-source.zip"
+              readyMessage="Source ZIP prepared — handed to your browser."
             />
           )}
         </div>
@@ -187,6 +189,7 @@ export function Explorer({ projectId }: { projectId: string }) {
                 url={api.executableDownloadUrl(build.id)}
                 label="Download runnable bundle"
                 filename="reforge-runnable-bundle"
+                readyMessage="Runnable bundle prepared — handed to your browser."
               />
             </div>
             {!!data?.issues.length && (

@@ -265,6 +265,7 @@ export function BuildApprovals({ state }: { state: BuildTimelineState }) {
               disabled={
                 state.busy !== null || !!state.intent || !!state.loadError
               }
+              aria-busy={state.busy === `approval-${row.id}`}
               onClick={() =>
                 void state.decideApproval(
                   row.id,
@@ -281,6 +282,7 @@ export function BuildApprovals({ state }: { state: BuildTimelineState }) {
               disabled={
                 state.busy !== null || !!state.intent || !!state.loadError
               }
+              aria-busy={state.busy === `approval-${row.id}`}
               onClick={() =>
                 void state.decideApproval(
                   row.id,

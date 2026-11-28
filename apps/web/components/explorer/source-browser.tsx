@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import {
   Check,
   ChevronDown,
@@ -18,98 +18,13 @@ import {
   Search,
   X,
 } from "lucide-react";
-
-type TreeFolder = {
-  type: "folder";
-  name: string;
-  path: string;
-  children: TreeNode[];
-  fileCount: number;
-};
-
-type TreeFile = {
-  type: "file";
-  name: string;
-  path: string;
-};
-
-type TreeNode = TreeFolder | TreeFile;
-
-function buildFileTree(paths: string[]): {
-  roots: TreeNode[];
-  allFolderPaths: string[];
-} {
-  type MutableFolder = {
-    name: string;
-    path: string;
-    folders: Map<string, MutableFolder>;
-    files: TreeFile[];
-  };
-
-  const root: MutableFolder = {
-    name: "",
-    path: "",
-    folders: new Map(),
-    files: [],
-  };
-  const allFolderPaths: string[] = [];
-
-  for (const rawPath of paths) {
-    const parts = rawPath.split("/").filter(Boolean);
-    if (!parts.length) continue;
-    let cursor = root;
-    for (let i = 0; i < parts.length - 1; i++) {
-      const segment = parts[i];
-      const folderPath = parts.slice(0, i + 1).join("/");
-      let child = cursor.folders.get(segment);
-      if (!child) {
-        child = {
-          name: segment,
-          path: folderPath,
-          folders: new Map(),
-          files: [],
-        };
-        cursor.folders.set(segment, child);
-        allFolderPaths.push(folderPath);
-      }
-      cursor = child;
-    }
-    cursor.files.push({
-      type: "file",
-      name: parts[parts.length - 1],
-      path: rawPath,
-    });
-  }
-
-  function finalize(folder: MutableFolder): {
-    nodes: TreeNode[];
-    count: number;
-  } {
-    const sortedFolders = [...folder.folders.values()].sort((a, b) =>
-      a.name.localeCompare(b.name),
-    );
-    const sortedFiles = [...folder.files].sort((a, b) =>
-      a.name.localeCompare(b.name),
-    );
-    const nodes: TreeNode[] = [];
-    let count = sortedFiles.length;
-    for (const sub of sortedFolders) {
-      const nested = finalize(sub);
-      count += nested.count;
-      nodes.push({
-        type: "folder",
-        name: sub.name,
-        path: sub.path,
-        children: nested.nodes,
-        fileCount: nested.count,
-      });
-    }
-    nodes.push(...sortedFiles);
-    return { nodes, count };
-  }
-
-  return { roots: finalize(root).nodes, allFolderPaths };
-}
+import {
+  buildFileTree,
+  flattenVisibleTree,
+  resolveTreeKeyAction,
+  type TreeNode,
+  type VisibleTreeItem,
+} from "./file-tree-nav";
 
 function fileIcon(path: string) {
   if (path.endsWith(".json")) return FileJson;
@@ -159,10 +74,14 @@ export function SourceBrowser({ files }: { files: Record<string, string> }) {
   );
   // Keep every folder collapsed by default like VS Code Explorer on initial load.
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const [focusedPath, setFocusedPath] = useState<string | null>(() =>
+    defaultSelectedFile(paths),
+  );
   const [query, setQuery] = useState("");
   const [copyStatus, setCopyStatus] = useState("");
   const [copyError, setCopyError] = useState(false);
   const viewer = useRef<HTMLElement>(null);
+  const treeItemRefs = useRef<Map<string, HTMLDivElement>>(new Map());
 
   const current =
     selected && Object.hasOwn(files, selected)
@@ -189,6 +108,37 @@ export function SourceBrowser({ files }: { files: Record<string, string> }) {
     [paths],
   );
 
+  const visibleItems = useMemo(
+    () => flattenVisibleTree(roots, expanded, Boolean(trimmedQuery)),
+    [roots, expanded, trimmedQuery],
+  );
+
+  const visibleMeta = useMemo(
+    () => new Map<string, VisibleTreeItem>(visibleItems.map((i) => [i.path, i])),
+    [visibleItems],
+  );
+
+  const activeFocusPath = useMemo(() => {
+    if (focusedPath && visibleMeta.has(focusedPath)) return focusedPath;
+    if (current && visibleMeta.has(current)) return current;
+    return visibleItems[0]?.path ?? null;
+  }, [focusedPath, current, visibleMeta, visibleItems]);
+
+  function focusTreeItem(path: string) {
+    setFocusedPath(path);
+    const el = treeItemRefs.current.get(path);
+    el?.focus();
+  }
+
+  function setFolderExpanded(folderPath: string, open: boolean) {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (open) next.add(folderPath);
+      else next.delete(folderPath);
+      return next;
+    });
+  }
+
   function toggleFolder(folderPath: string) {
     setExpanded((prev) => {
       const next = new Set(prev);
@@ -209,9 +159,52 @@ export function SourceBrowser({ files }: { files: Record<string, string> }) {
   function select(path: string) {
     setSelected(path);
     setCopyStatus("");
-    viewer.current?.focus({ preventScroll: true });
-    if (window.matchMedia("(max-width: 760px)").matches)
+    if (
+      typeof window !== "undefined" &&
+      window.matchMedia("(max-width: 760px)").matches
+    ) {
       viewer.current?.scrollIntoView({ block: "start", behavior: "instant" });
+    }
+  }
+
+  function handleTreeKeyDown(
+    event: KeyboardEvent<HTMLDivElement>,
+    nodePath: string,
+  ) {
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    const action = resolveTreeKeyAction(event.key, nodePath, visibleItems);
+    if (action.type === "none") return;
+
+    event.preventDefault();
+    event.stopPropagation();
+
+    switch (action.type) {
+      case "focus":
+        focusTreeItem(action.path);
+        break;
+      case "expand":
+        if (!trimmedQuery) setFolderExpanded(action.path, true);
+        break;
+      case "collapse":
+        if (!trimmedQuery) setFolderExpanded(action.path, false);
+        break;
+      case "toggle":
+        if (!trimmedQuery) toggleFolder(action.path);
+        break;
+      case "select":
+        setFocusedPath(action.path);
+        select(action.path);
+        break;
+      case "expand_siblings":
+        if (!trimmedQuery) {
+          setExpanded((prev) => {
+            const next = new Set(prev);
+            for (const path of action.paths) next.add(path);
+            return next;
+          });
+        }
+        break;
+    }
   }
 
   async function copy() {
@@ -228,8 +221,16 @@ export function SourceBrowser({ files }: { files: Record<string, string> }) {
     }
   }
 
+  function registerItemRef(path: string, element: HTMLDivElement | null) {
+    if (element) treeItemRefs.current.set(path, element);
+    else treeItemRefs.current.delete(path);
+  }
+
   function renderNodes(nodes: TreeNode[], depth: number) {
     return nodes.map((node) => {
+      const meta = visibleMeta.get(node.path);
+      const isFocused = activeFocusPath === node.path;
+
       if (node.type === "folder") {
         // When actively searching, expand matching branches so results are immediately visible.
         const isOpen = trimmedQuery ? true : expanded.has(node.path);
@@ -237,16 +238,30 @@ export function SourceBrowser({ files }: { files: Record<string, string> }) {
         return (
           <div
             key={`dir:${node.path}`}
+            ref={(el) => registerItemRef(node.path, el)}
             role="treeitem"
+            tabIndex={isFocused ? 0 : -1}
             aria-expanded={isOpen}
             aria-selected="false"
+            aria-level={meta?.level ?? depth + 1}
+            aria-setsize={meta?.setSize}
+            aria-posinset={meta?.posInSet}
             className="coven-tree-folder"
+            onFocus={(event) => {
+              if (event.target === event.currentTarget) {
+                setFocusedPath(node.path);
+              }
+            }}
+            onKeyDown={(event) => handleTreeKeyDown(event, node.path)}
           >
-            <button
-              type="button"
+            <div
               className={`coven-tree-row coven-tree-folder-row ${isOpen ? "is-open" : ""}`}
               style={{ paddingLeft: `${8 + depth * 14}px` }}
-              onClick={() => toggleFolder(node.path)}
+              onClick={(event) => {
+                event.stopPropagation();
+                focusTreeItem(node.path);
+                if (!trimmedQuery) toggleFolder(node.path);
+              }}
               title={`${node.path}/ (${node.fileCount} ${node.fileCount === 1 ? "file" : "files"})`}
             >
               <span className="coven-tree-chevron" aria-hidden="true">
@@ -263,7 +278,7 @@ export function SourceBrowser({ files }: { files: Record<string, string> }) {
               />
               <span className="coven-tree-label">{node.name}</span>
               <span className="coven-tree-badge">{node.fileCount}</span>
-            </button>
+            </div>
             {isOpen && (
               <div role="group" className="coven-tree-children">
                 {renderNodes(node.children, depth + 1)}
@@ -278,16 +293,29 @@ export function SourceBrowser({ files }: { files: Record<string, string> }) {
       return (
         <div
           key={`file:${node.path}`}
+          ref={(el) => registerItemRef(node.path, el)}
           role="treeitem"
+          tabIndex={isFocused ? 0 : -1}
           aria-selected={isSelected}
+          aria-level={meta?.level ?? depth + 1}
+          aria-setsize={meta?.setSize}
+          aria-posinset={meta?.posInSet}
           className="coven-tree-file"
+          onFocus={(event) => {
+            if (event.target === event.currentTarget) {
+              setFocusedPath(node.path);
+            }
+          }}
+          onKeyDown={(event) => handleTreeKeyDown(event, node.path)}
         >
-          <button
-            type="button"
+          <div
             className={`coven-tree-row coven-tree-file-row ${isSelected ? "is-active" : ""}`}
             style={{ paddingLeft: `${24 + depth * 14}px` }}
-            onClick={() => select(node.path)}
-            aria-current={isSelected ? "true" : undefined}
+            onClick={(event) => {
+              event.stopPropagation();
+              focusTreeItem(node.path);
+              select(node.path);
+            }}
             title={node.path}
           >
             <Icon
@@ -296,7 +324,7 @@ export function SourceBrowser({ files }: { files: Record<string, string> }) {
               aria-hidden="true"
             />
             <span className="coven-tree-label">{node.name}</span>
-          </button>
+          </div>
         </div>
       );
     });

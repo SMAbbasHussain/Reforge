@@ -14,6 +14,14 @@ import {
   type Project,
   type User,
 } from "@/lib/api";
+import { clearUserDrafts } from "@/lib/draft-storage";
+import { triggerHaptic } from "@/lib/haptics";
+import {
+  deriveServerPendingIntent,
+  evaluateControlIntent,
+  type ControlAction,
+  type ControlIntent,
+} from "./build-control-state";
 
 const EVENT_TYPES = [
   "build.started",
@@ -32,6 +40,7 @@ const EVENT_TYPES = [
   "approval.rejected",
   "artifact.created",
 ];
+
 type Snapshot = {
   selection: string | null;
   builds: Build[];
@@ -39,7 +48,7 @@ type Snapshot = {
   artifacts: Artifact[];
   approvals: Approval[];
 };
-type Intent = { buildId: string; signature: string; label: string };
+
 function mergeEvents(old: EventRow[], added: EventRow[]) {
   return [...new Map([...old, ...added].map((row) => [row.id, row])).values()]
     .sort((a, b) => a.id - b.id)
@@ -61,7 +70,7 @@ export function useBuildTimeline(
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
-  const [intent, setIntent] = useState<Intent | null>(null);
+  const [intent, setIntent] = useState<ControlIntent | null>(null);
   const [events, setEvents] = useState<EventRow[]>([]);
   const [eventsError, setEventsError] = useState("");
   const [connection, setConnection] = useState<
@@ -77,6 +86,14 @@ export function useBuildTimeline(
   const preferredId = useRef<string | null>(null);
   const previousState = useRef<{ id: string; status: string } | null>(null);
   const inFlight = useRef(false);
+  const lastAnnouncement = useRef("");
+
+  const announceNotice = useCallback((text: string) => {
+    if (!text) return;
+    if (lastAnnouncement.current === text) return;
+    lastAnnouncement.current = text;
+    setNotice(text);
+  }, []);
 
   const message = useCallback(
     (caught: unknown) => {
@@ -100,6 +117,7 @@ export function useBuildTimeline(
     setVersions(plans);
     setMetaError("");
   }, [projectId]);
+
   useEffect(() => {
     let active = true;
     void loadMeta().catch((caught) => {
@@ -152,37 +170,45 @@ export function useBuildTimeline(
     setIntent(null);
     setError("");
     setNotice("");
+    lastAnnouncement.current = "";
     void refresh();
     return () => {
       activeRequests.current++;
     };
   }, [refresh]);
+
   const selectedSnapshot =
     snapshot?.selection === requestedId ? snapshot : null;
   const build = selectedSnapshot?.build ?? null;
   const status = build?.status;
+
   useEffect(() => {
     if (
       build &&
       previousState.current?.id === build.id &&
-      previousState.current.status !== build.status
+      previousState.current.status !== build.status &&
+      !intent
     ) {
       if (build.status === "completed")
-        setNotice("Build complete. The preview and downloads are ready.");
+        announceNotice("Build complete. The preview and downloads are ready.");
       else if (build.status === "paused")
-        setNotice(
+        announceNotice(
           "Build paused. Review any pending approvals before resuming.",
         );
       else if (build.status === "cancelled")
-        setNotice(
+        announceNotice(
           "Build cancelled. Recorded stages and artifacts remain available.",
         );
-      else if (build.status === "failed") setNotice("");
+      else if (build.status === "failed") {
+        lastAnnouncement.current = "";
+        setNotice("");
+      }
     }
     previousState.current = build
       ? { id: build.id, status: build.status }
       : null;
-  }, [build]);
+  }, [build, intent, announceNotice]);
+
   useEffect(() => {
     const timer = setInterval(
       () => void refresh(),
@@ -235,37 +261,51 @@ export function useBuildTimeline(
     };
   }, [projectId, refresh]);
 
-  const signature = JSON.stringify(build);
+  // Evaluate pending control intents strictly against observed target state,
+  // and hydrate server-side pause_requested/cancel_requested flags on reload.
   useEffect(() => {
-    if (
-      intent &&
-      (build?.id !== intent.buildId || signature !== intent.signature)
-    ) {
-      setIntent(null);
-      if (build?.id === intent.buildId) {
-        if (build.status === "cancelled")
-          setNotice(
-            "Build cancelled. Recorded stages and artifacts remain available.",
-          );
-        else if (build.status === "paused")
-          setNotice(
-            "Build paused. Review any pending approvals before resuming.",
-          );
-        else if (build.status === "completed")
-          setNotice("Build complete. The preview and downloads are ready.");
-        else if (build.status === "running")
-          setNotice("Build running. Live progress will continue below.");
+    if (!intent) {
+      const serverIntent = deriveServerPendingIntent(build);
+      if (serverIntent) {
+        setIntent(serverIntent);
       }
+      return;
     }
-  }, [intent, signature, build?.id, build?.status]);
-  useEffect(() => {
-    if (!intent) return;
-    const timer = setTimeout(() => {
+
+    const evaluation = evaluateControlIntent(intent, build);
+    if (evaluation.outcome === "confirmed") {
       setIntent(null);
-      setNotice(
-        "The control request was accepted. Its final state has not been confirmed yet; refresh to check before trying again.",
+      announceNotice(evaluation.notice);
+      if (evaluation.shouldHaptic) {
+        triggerHaptic("confirm");
+      }
+      return;
+    }
+    if (evaluation.outcome === "superseded") {
+      setIntent(null);
+      if (evaluation.notice) announceNotice(evaluation.notice);
+      return;
+    }
+
+    if (intent.source === "server" && !deriveServerPendingIntent(build)) {
+      setIntent(null);
+    }
+  }, [intent, build, announceNotice]);
+
+  // Transition accepted_waiting -> delayed after 12s without dropping the pending state.
+  useEffect(() => {
+    if (!intent || intent.phase !== "accepted_waiting") return;
+    const remainingMs = Math.max(0, 12000 - (Date.now() - intent.startedAt));
+    const timer = setTimeout(() => {
+      setIntent((current) =>
+        current &&
+        current.buildId === intent.buildId &&
+        current.action === intent.action &&
+        current.phase === "accepted_waiting"
+          ? { ...current, phase: "delayed" }
+          : current,
       );
-    }, 12000);
+    }, remainingMs);
     return () => clearTimeout(timer);
   }, [intent]);
 
@@ -304,65 +344,124 @@ export function useBuildTimeline(
     key: string,
     operation: () => Promise<unknown>,
     success: string,
-    trackIntent = false,
+    intentDraft?: Omit<ControlIntent, "phase" | "startedAt">,
   ) {
     if (inFlight.current || (intent && key !== "refresh" && key !== "signout"))
       return;
     inFlight.current = true;
     setBusy(key);
     setError("");
+    lastAnnouncement.current = "";
     setNotice("");
+    let keepLocked = false;
     try {
-      await operation();
-      if (trackIntent && build)
-        setIntent({
-          buildId: build.id,
-          signature: JSON.stringify(build),
-          label: key,
-        });
-      const refreshed = key === "signout" ? true : await refresh();
-      if (key !== "refresh" || refreshed) setNotice(success);
+      const result = await operation();
+      if (key === "signout") {
+        keepLocked = true;
+        return;
+      }
+
+      if (intentDraft) {
+        const candidateIntent: ControlIntent = {
+          ...intentDraft,
+          phase: "accepted_waiting",
+          startedAt: Date.now(),
+        };
+        const returnedBuild =
+          result && typeof result === "object" && "status" in result
+            ? (result as Build)
+            : null;
+        const immediate = returnedBuild
+          ? evaluateControlIntent(candidateIntent, returnedBuild)
+          : { outcome: "pending" as const };
+
+        if (immediate.outcome === "confirmed") {
+          setIntent(null);
+          announceNotice(immediate.notice);
+          if (immediate.shouldHaptic) triggerHaptic("confirm");
+        } else if (immediate.outcome === "superseded") {
+          setIntent(null);
+          if (immediate.notice) announceNotice(immediate.notice);
+        } else {
+          setIntent(candidateIntent);
+          announceNotice(success);
+        }
+        await refresh();
+        return;
+      }
+
+      const refreshed = await refresh();
+      if (key !== "refresh" || refreshed) {
+        announceNotice(success);
+        if (key.startsWith("approval-")) {
+          triggerHaptic("confirm");
+        }
+      }
     } catch (caught) {
       setError(message(caught));
+      if (
+        key !== "refresh" &&
+        !(caught instanceof ApiError && caught.status === 401)
+      ) {
+        triggerHaptic("error");
+      }
     } finally {
-      inFlight.current = false;
-      setBusy(null);
+      if (!keepLocked) {
+        inFlight.current = false;
+        setBusy(null);
+      }
     }
   }
-  const control = (key: string, stage?: string) => {
+
+  const control = (key: ControlAction, stage?: string) => {
     if (!build) return;
+    const targetStage =
+      key === "retry" ? (stage ?? build.current_stage ?? undefined) : undefined;
+    const baselineStageInfo = targetStage
+      ? build.stages?.[targetStage]
+      : undefined;
+
     const operations: Record<
-      string,
+      ControlAction,
       { run: () => Promise<Build>; notice: string }
     > = {
       pause: {
         run: () => api.pauseBuild(build.id),
         notice:
-          "Pause requested. The current stage can finish before the build pauses.",
+          "Pause request accepted. Waiting for the current stage boundary.",
       },
       cancel: {
         run: () => api.cancelBuild(build.id),
         notice:
-          "Cancellation requested. Waiting for the build to confirm its state.",
+          "Cancellation request accepted. Waiting for the build to confirm its state.",
       },
       resume: {
         run: () => api.resumeBuild(build.id),
-        notice: "Resume requested. Waiting for the next stage to begin.",
+        notice: "Resume request accepted. Waiting for the next stage to begin.",
       },
       run: {
         run: () => api.resumeBuild(build.id),
         notice: "Build start requested. Progress will appear below.",
       },
       retry: {
-        run: () =>
-          api.retryBuild(build.id, stage ?? build.current_stage ?? undefined),
+        run: () => api.retryBuild(build.id, targetStage),
         notice:
-          "Retry requested. The selected stage and later stages will be rerun.",
+          "Retry request accepted. The selected stage and later stages will rerun.",
       },
     };
+
     const operation = operations[key];
-    if (operation) void act(key, operation.run, operation.notice, true);
+    void act(key, operation.run, operation.notice, {
+      buildId: build.id,
+      action: key,
+      targetStage: targetStage ?? null,
+      baselineStatus: build.status,
+      baselineStageAttempts: baselineStageInfo?.attempts ?? 0,
+      baselineStageStatus: baselineStageInfo?.status,
+      source: "user",
+    });
   };
+
   const decideApproval = (
     id: string,
     decision: "granted" | "rejected",
@@ -373,25 +472,31 @@ export function useBuildTimeline(
       () => api.decideApproval(id, decision, comment.trim() || undefined),
       `Approval ${decision}. Review the build state before resuming.`,
     );
+
   const manualRefresh = () =>
     act("refresh", loadMeta, "Build state refreshed.");
+
   const signOut = () =>
     act(
       "signout",
       async () => {
+        clearUserDrafts(user?.id);
         await api.logout();
         router.replace("/login");
       },
       "",
     );
+
   const selectBuild = (id: string) => {
     router.replace(
       `/projects/${projectId}/build?build=${encodeURIComponent(id)}`,
       { scroll: false },
     );
   };
+
   const invalidSelection =
     !loading && !!requestedId && !!snapshot && !snapshot.build;
+
   return {
     project,
     user,

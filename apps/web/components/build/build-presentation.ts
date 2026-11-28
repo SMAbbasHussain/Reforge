@@ -1,6 +1,19 @@
-import type { Build, StageInfo } from "@/lib/api";
+import type { Build, StageInfo } from "../../lib/api";
 
-export const BUILD_STAGES = [
+export type StageDefinition = {
+  key: string;
+  label: string;
+  description: string;
+};
+
+export type ResolvedStagePlan = {
+  stages: StageDefinition[];
+  omittedCurrentStages: StageDefinition[];
+  pipelineVersion: string | null;
+  isLegacyDerived: boolean;
+};
+
+export const BUILD_STAGES: readonly StageDefinition[] = [
   {
     key: "blueprint_validation",
     label: "Validate blueprint",
@@ -93,20 +106,99 @@ export const BUILD_STAGES = [
     label: "Package application",
     description: "Prepare the source, manifest, and application artifacts.",
   },
-] as const;
+];
+
+const STAGE_BY_KEY = new Map<string, StageDefinition>(
+  BUILD_STAGES.map((stage) => [stage.key, stage]),
+);
+
+function fallbackStage(key: string): StageDefinition {
+  return {
+    key,
+    label: key.replaceAll("_", " "),
+    description: "Recorded build stage.",
+  };
+}
+
+export function resolveBuildStagePlan(build: Build): ResolvedStagePlan {
+  const pipelineVersion =
+    typeof build.metrics?.pipeline_version === "string"
+      ? build.metrics.pipeline_version
+      : null;
+
+  const rawPlan = build.metrics?.stage_plan;
+  if (Array.isArray(rawPlan)) {
+    const planKeys = rawPlan.filter(
+      (item): item is string => typeof item === "string" && item.trim().length > 0,
+    );
+    if (planKeys.length > 0) {
+      const stages = planKeys.map(
+        (key) => STAGE_BY_KEY.get(key) ?? fallbackStage(key),
+      );
+      const planSet = new Set(planKeys);
+      const omittedCurrentStages = BUILD_STAGES.filter(
+        (stage) => !planSet.has(stage.key),
+      );
+      return {
+        stages,
+        omittedCurrentStages,
+        pipelineVersion,
+        isLegacyDerived: false,
+      };
+    }
+  }
+
+  const recordedKeys = Object.keys(build.stages ?? {});
+  const recordedSet = new Set(recordedKeys);
+  const unknownRecorded = recordedKeys
+    .filter((key) => !STAGE_BY_KEY.has(key))
+    .map(fallbackStage);
+
+  // Legacy completed (or packaged) builds without a stored stage_plan ran only
+  // the stages recorded in `build.stages` for their pipeline version.
+  if (
+    (build.status === "completed" ||
+      Object.hasOwn(build.stages ?? {}, "artifact_packaging")) &&
+    recordedKeys.length > 0
+  ) {
+    const stages = [
+      ...BUILD_STAGES.filter((stage) => recordedSet.has(stage.key)),
+      ...unknownRecorded,
+    ];
+    const omittedCurrentStages = BUILD_STAGES.filter(
+      (stage) => !recordedSet.has(stage.key),
+    );
+    return {
+      stages,
+      omittedCurrentStages,
+      pipelineVersion,
+      isLegacyDerived: true,
+    };
+  }
+
+  return {
+    stages: [...BUILD_STAGES, ...unknownRecorded],
+    omittedCurrentStages: [],
+    pipelineVersion,
+    isLegacyDerived: false,
+  };
+}
 
 export function stageLabel(key: string | null | undefined) {
   return (
-    BUILD_STAGES.find((stage) => stage.key === key)?.label ??
+    (key ? STAGE_BY_KEY.get(key)?.label : undefined) ??
     key?.replaceAll("_", " ") ??
     "Waiting to start"
   );
 }
-export function completedStages(build: Build) {
-  return BUILD_STAGES.filter(
-    (stage) => build.stages[stage.key]?.status === "completed",
+
+export function completedStages(build: Build, plan?: ResolvedStagePlan) {
+  const resolved = plan ?? resolveBuildStagePlan(build);
+  return resolved.stages.filter(
+    (stage) => build.stages?.[stage.key]?.status === "completed",
   ).length;
 }
+
 export function stageDuration(info: StageInfo | undefined) {
   let duration = info?.duration_ms;
   if (typeof duration !== "number" && info?.started_at && info?.completed_at)
@@ -121,6 +213,7 @@ export function stageDuration(info: StageInfo | undefined) {
     ? `${Math.round(duration)} ms`
     : `${(duration / 1000).toFixed(1)} s`;
 }
+
 export function buildTone(status: string) {
   return status === "completed"
     ? "success"
@@ -132,6 +225,7 @@ export function buildTone(status: string) {
           ? "accent"
           : "neutral";
 }
+
 export function buildLabel(status: string) {
   return (
     (

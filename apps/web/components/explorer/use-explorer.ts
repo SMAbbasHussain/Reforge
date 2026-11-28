@@ -14,6 +14,7 @@ import {
   type ReviewReport,
   type User,
 } from "@/lib/api";
+import { clearUserDrafts } from "@/lib/draft-storage";
 
 type ExportData = {
   project: Project;
@@ -135,6 +136,7 @@ export function useExplorer(projectId: string) {
     setSigningOut(true);
     setError("");
     try {
+      clearUserDrafts(data?.user.id);
       await api.logout();
       router.replace("/login");
     } catch (caught) {

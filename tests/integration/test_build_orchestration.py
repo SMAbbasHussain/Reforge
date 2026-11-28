@@ -240,3 +240,81 @@ async def test_project_completion_requires_all_validation(client: AsyncClient, s
 
     row = await session.get(Project, project["id"])
     assert row.status == "completed"
+
+
+async def test_build_records_and_preserves_stage_plan_and_pipeline_version(client: AsyncClient):
+    project, _ = await prepared(client)
+    created = await start(client, project["id"])
+    expected_plan = [stage.value for stage in STAGE_ORDER]
+
+    assert created["metrics"]["pipeline_version"] == "2.1"
+    assert created["metrics"]["stage_plan"] == expected_plan
+    assert created["pause_requested"] is False
+    assert created["cancel_requested"] is False
+
+    run = await client.post(f"/api/builds/{created['id']}/run")
+    assert run.status_code == 200
+    completed = run.json()
+    assert completed["status"] == BuildStatus.COMPLETED.value
+    assert completed["metrics"]["pipeline_version"] == "2.1"
+    assert completed["metrics"]["stage_plan"] == expected_plan
+    assert completed["pause_requested"] is False
+    assert completed["cancel_requested"] is False
+
+
+async def test_build_pause_and_cancel_flags_reflect_pending_and_settled_states(
+    client: AsyncClient, session
+):
+    project, _ = await prepared(client)
+    created = await start(client, project["id"])
+
+    # Simulate an active running build so pause_requested can be requested via API.
+    row = await session.get(Build, created["id"])
+    assert row is not None
+    row.status = BuildStatus.RUNNING.value
+    await session.commit()
+
+    paused_req = await client.post(f"/api/builds/{created['id']}/pause")
+    assert paused_req.status_code == 200
+    assert paused_req.json()["status"] == BuildStatus.RUNNING.value
+    assert paused_req.json()["pause_requested"] is True
+    assert paused_req.json()["cancel_requested"] is False
+
+    # Running at a boundary pauses cleanly and clears pause_requested.
+    row = await session.get(Build, created["id"])
+    assert row is not None
+    row.status = BuildStatus.PENDING.value
+    await session.commit()
+    resumed_pause_boundary = await client.post(f"/api/builds/{created['id']}/run")
+    assert resumed_pause_boundary.status_code == 200
+    assert resumed_pause_boundary.json()["status"] == BuildStatus.PAUSED.value
+    assert resumed_pause_boundary.json()["pause_requested"] is False
+
+    # Immediate cancel while paused clears both flags and sets cancelled.
+    cancelled = await client.post(f"/api/builds/{created['id']}/cancel")
+    assert cancelled.status_code == 200
+    assert cancelled.json()["status"] == BuildStatus.CANCELLED.value
+    assert cancelled.json()["cancel_requested"] is False
+    assert cancelled.json()["pause_requested"] is False
+
+    # Running build cancel sets cancel_requested=True until the boundary completes cancellation.
+    second = await start(client, project["id"])
+    second_row = await session.get(Build, second["id"])
+    assert second_row is not None
+    second_row.status = BuildStatus.RUNNING.value
+    await session.commit()
+
+    cancel_req = await client.post(f"/api/builds/{second['id']}/cancel")
+    assert cancel_req.status_code == 200
+    assert cancel_req.json()["status"] == BuildStatus.RUNNING.value
+    assert cancel_req.json()["cancel_requested"] is True
+
+    second_row = await session.get(Build, second["id"])
+    assert second_row is not None
+    second_row.status = BuildStatus.PENDING.value
+    await session.commit()
+    settled = await client.post(f"/api/builds/{second['id']}/run")
+    assert settled.status_code == 200
+    assert settled.json()["status"] == BuildStatus.CANCELLED.value
+    assert settled.json()["cancel_requested"] is False
+    assert settled.json()["pause_requested"] is False

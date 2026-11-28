@@ -16,9 +16,10 @@ import {
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { formatProjectDate } from "@/lib/project-presentation";
+import { controlPendingText } from "./build-control-state";
 import {
-  BUILD_STAGES,
   completedStages,
+  resolveBuildStagePlan,
   stageLabel,
 } from "./build-presentation";
 import { DownloadButton } from "./download-button";
@@ -28,8 +29,11 @@ export function BuildSummary({ state }: { state: BuildTimelineState }) {
   const build = state.build!;
   const reducedMotion = useReducedMotion();
   const dialog = useRef<HTMLDialogElement>(null);
-  const done = completedStages(build);
-  const totalStages = BUILD_STAGES.length;
+  const stagePlan = resolveBuildStagePlan(build);
+  const done = completedStages(build, stagePlan);
+  const totalStages = stagePlan.stages.length;
+  const percent = totalStages > 0 ? Math.round((done / totalStages) * 100) : 0;
+  const barWidth = totalStages > 0 ? `${(done / totalStages) * 100}%` : "0%";
   const disabled = state.busy !== null || !!state.intent || !!state.loadError;
   const complete = build.status === "completed";
   const failed = build.status === "failed";
@@ -94,7 +98,7 @@ export function BuildSummary({ state }: { state: BuildTimelineState }) {
           >
             <motion.div
               initial={false}
-              animate={{ width: `${(done / totalStages) * 100}%` }}
+              animate={{ width: barWidth }}
               transition={{
                 duration: reducedMotion ? 0 : 0.4,
                 ease: "easeOut",
@@ -104,24 +108,35 @@ export function BuildSummary({ state }: { state: BuildTimelineState }) {
           <div className="coven-build-progress-label">
             <span>
               {done} of {totalStages} stages complete
+              {stagePlan.pipelineVersion
+                ? ` · pipeline v${stagePlan.pipelineVersion}`
+                : stagePlan.isLegacyDerived
+                  ? " · recorded pipeline"
+                  : ""}
             </span>
-            <span>{Math.round((done / totalStages) * 100)}%</span>
+            <span>{percent}%</span>
           </div>
           {state.intent && (
-            <p className="coven-control-pending" role="status">
+            <div className="coven-control-pending" role="status">
               {busyIcon}
-              {
-                (
-                  {
-                    pause: "Pause requested; waiting for the current stage.",
-                    cancel: "Cancellation requested; awaiting confirmation.",
-                    resume: "Resume requested; waiting for progress.",
-                    run: "Start requested; waiting for progress.",
-                    retry: "Retry requested; waiting for progress.",
-                  } as Record<string, string>
-                )[state.intent.label]
-              }
-            </p>
+              <span>
+                {controlPendingText(
+                  state.intent,
+                  stageLabel(build.current_stage),
+                )}
+              </span>
+              {state.intent.phase === "delayed" && (
+                <button
+                  type="button"
+                  className="coven-text-button"
+                  disabled={state.busy === "refresh"}
+                  aria-busy={state.busy === "refresh"}
+                  onClick={() => void state.manualRefresh()}
+                >
+                  Refresh status
+                </button>
+              )}
+            </div>
           )}
         </div>
         <div className="coven-build-actions">
@@ -153,6 +168,7 @@ export function BuildSummary({ state }: { state: BuildTimelineState }) {
                   type="button"
                   className="coven-button"
                   disabled={disabled}
+                  aria-busy={state.busy === "run"}
                   onClick={() => state.control("run")}
                 >
                   {state.busy === "run" ? (
@@ -168,6 +184,7 @@ export function BuildSummary({ state }: { state: BuildTimelineState }) {
                   type="button"
                   className="coven-secondary-button"
                   disabled={disabled}
+                  aria-busy={state.busy === "pause"}
                   onClick={() => state.control("pause")}
                 >
                   {state.busy === "pause" ? (
@@ -183,6 +200,7 @@ export function BuildSummary({ state }: { state: BuildTimelineState }) {
                   type="button"
                   className="coven-button"
                   disabled={disabled}
+                  aria-busy={state.busy === "resume"}
                   onClick={() => state.control("resume")}
                 >
                   {state.busy === "resume" ? (
@@ -198,6 +216,7 @@ export function BuildSummary({ state }: { state: BuildTimelineState }) {
                   type="button"
                   className="coven-button"
                   disabled={disabled}
+                  aria-busy={state.busy === "retry"}
                   onClick={() => state.control("retry")}
                 >
                   {state.busy === "retry" ? (
@@ -215,6 +234,7 @@ export function BuildSummary({ state }: { state: BuildTimelineState }) {
                   type="button"
                   className="coven-reject-button"
                   disabled={disabled}
+                  aria-busy={state.busy === "cancel"}
                   onClick={() => dialog.current?.showModal()}
                 >
                   <Square size={14} aria-hidden="true" />
@@ -280,12 +300,14 @@ export function BuildSummary({ state }: { state: BuildTimelineState }) {
               url={api.codeDownloadUrl(build.id)}
               label="Download source (.zip)"
               filename="reforge-source.zip"
+              readyMessage="Source ZIP prepared — handed to your browser."
             />
             <DownloadButton
               key={`exe-${build.id}`}
               url={api.executableDownloadUrl(build.id)}
               label="Download runnable bundle"
               filename="reforge-application"
+              readyMessage="Runnable bundle prepared — handed to your browser."
             />
             <p>The runnable format depends on the build environment.</p>
           </div>

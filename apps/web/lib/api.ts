@@ -104,10 +104,13 @@ export type Build = {
   status: string;
   current_stage: string | null;
   stages: Record<string, StageInfo>;
+  metrics?: Record<string, unknown>;
   started_at: string | null;
   completed_at: string | null;
   failure_summary: string | null;
   repair_attempts: number;
+  pause_requested?: boolean;
+  cancel_requested?: boolean;
 };
 
 export type Artifact = {
@@ -304,59 +307,159 @@ export class ApiError extends Error {
   }
 }
 
-type RequestOptions = { method?: string; body?: unknown };
+type RequestOptions = {
+  method?: string;
+  body?: unknown;
+  signal?: AbortSignal;
+  timeoutMs?: number;
+};
 
 type ErrorEnvelope = {
   error?: { code?: string; message?: string; details?: unknown };
 };
 
+const DEFAULT_TIMEOUT_MS = 30_000;
+const LONG_OP_TIMEOUT_MS = 180_000;
+
+function composeSignal(
+  callerSignal?: AbortSignal,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+): {
+  signal: AbortSignal;
+  didTimeout: () => boolean;
+  didCallerAbort: () => boolean;
+  cleanup: () => void;
+} {
+  const controller = new AbortController();
+  let timedOut = false;
+  let callerAborted = Boolean(callerSignal?.aborted);
+
+  const onCallerAbort = () => {
+    callerAborted = true;
+    controller.abort();
+  };
+
+  if (callerSignal) {
+    if (callerSignal.aborted) {
+      callerAborted = true;
+      controller.abort();
+    } else {
+      callerSignal.addEventListener("abort", onCallerAbort, { once: true });
+    }
+  }
+
+  const timer =
+    timeoutMs > 0
+      ? setTimeout(() => {
+          timedOut = true;
+          controller.abort();
+        }, timeoutMs)
+      : undefined;
+
+  return {
+    signal: controller.signal,
+    didTimeout: () => timedOut,
+    didCallerAbort: () => callerAborted,
+    cleanup: () => {
+      if (timer !== undefined) clearTimeout(timer);
+      callerSignal?.removeEventListener("abort", onCallerAbort);
+    },
+  };
+}
+
 async function request<T>(
   path: string,
   options: RequestOptions = {},
 ): Promise<T> {
-  const response = await fetch(path, {
-    method: options.method ?? "GET",
-    credentials: "include",
-    cache: "no-store",
-    headers:
-      options.body === undefined
-        ? undefined
-        : { "Content-Type": "application/json" },
-    body: options.body === undefined ? undefined : JSON.stringify(options.body),
-  });
-  if (!response.ok) {
-    let body: ErrorEnvelope | null = null;
-    try {
-      body = (await response.json()) as ErrorEnvelope;
-    } catch {
-      body = null;
+  const { signal, didTimeout, didCallerAbort, cleanup } = composeSignal(
+    options.signal,
+    options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+  );
+  try {
+    const response = await fetch(path, {
+      method: options.method ?? "GET",
+      credentials: "include",
+      cache: "no-store",
+      signal,
+      headers:
+        options.body === undefined
+          ? undefined
+          : { "Content-Type": "application/json" },
+      body:
+        options.body === undefined ? undefined : JSON.stringify(options.body),
+    });
+    if (!response.ok) {
+      let body: ErrorEnvelope | null = null;
+      try {
+        body = (await response.json()) as ErrorEnvelope;
+      } catch {
+        body = null;
+      }
+      throw new ApiError(
+        response.status,
+        body?.error?.code ?? "request_failed",
+        body?.error?.message ?? response.statusText,
+        body?.error?.details,
+      );
     }
-    throw new ApiError(
-      response.status,
-      body?.error?.code ?? "request_failed",
-      body?.error?.message ?? response.statusText,
-      body?.error?.details,
-    );
+    if (response.status === 204) {
+      return undefined as T;
+    }
+    return (await response.json()) as T;
+  } catch (caught) {
+    if (caught instanceof ApiError) throw caught;
+    if (didCallerAbort()) {
+      throw new ApiError(
+        0,
+        "request_aborted",
+        "Stopped waiting in your browser. The server may still finish in the background.",
+      );
+    }
+    if (didTimeout()) {
+      throw new ApiError(
+        408,
+        "request_timeout",
+        "The server took longer than expected to respond. Your work is still preserved here — refresh or check status before retrying.",
+      );
+    }
+    throw caught;
+  } finally {
+    cleanup();
   }
-  if (response.status === 204) {
-    return undefined as T;
-  }
-  return (await response.json()) as T;
 }
 
-async function artifactBody(artifactId: string): Promise<Response> {
-  const response = await fetch(`/api/artifacts/${artifactId}/content`, {
-    credentials: "include",
-    cache: "no-store",
-  });
-  if (!response.ok) {
-    throw new ApiError(
-      response.status,
-      "artifact_unavailable",
-      "artifact could not be read",
-    );
+async function artifactBody(
+  artifactId: string,
+  signal?: AbortSignal,
+): Promise<Response> {
+  const composed = composeSignal(signal, 60_000);
+  try {
+    const response = await fetch(`/api/artifacts/${artifactId}/content`, {
+      credentials: "include",
+      cache: "no-store",
+      signal: composed.signal,
+    });
+    if (!response.ok) {
+      throw new ApiError(
+        response.status,
+        "artifact_unavailable",
+        "artifact could not be read",
+      );
+    }
+    return response;
+  } catch (caught) {
+    if (caught instanceof ApiError) throw caught;
+    if (composed.didTimeout()) {
+      throw new ApiError(
+        408,
+        "request_timeout",
+        "Reading the artifact timed out. Please try again.",
+      );
+    }
+    throw caught;
+  } finally {
+    composed.cleanup();
   }
-  return response;
 }
 
 export const api = {
@@ -403,16 +506,23 @@ export const api = {
       method: "POST",
       body: { decision, comment },
     }),
-  discover: (blueprintId: string, repositoryUrls?: string[]) =>
+  discover: (
+    blueprintId: string,
+    repositoryUrls?: string[],
+    options?: { signal?: AbortSignal },
+  ) =>
     request<DiscoveryResult>(`/api/blueprints/${blueprintId}/discovery`, {
       method: "POST",
       body: repositoryUrls?.length ? { repository_urls: repositoryUrls } : {},
+      signal: options?.signal,
+      timeoutMs: LONG_OP_TIMEOUT_MS,
     }),
 
   startPlanning: (
     projectId: string,
     idea: string,
     repositoryUrls?: string[],
+    options?: { signal?: AbortSignal },
   ) =>
     request<PlanningResult>(`/api/projects/${projectId}/planning/start`, {
       method: "POST",
@@ -421,6 +531,8 @@ export const api = {
         constraints: {},
         repository_urls: repositoryUrls ?? [],
       },
+      signal: options?.signal,
+      timeoutMs: LONG_OP_TIMEOUT_MS,
     }),
 
   listCandidates: (projectId: string, moduleId?: string) =>
@@ -477,10 +589,13 @@ export const api = {
     buildId: string,
     message: string,
     history: PreviewChatMessage[],
+    options?: { signal?: AbortSignal },
   ) =>
     request<PreviewChatResponse>(`/api/builds/${buildId}/preview/chat`, {
       method: "POST",
       body: { message, history },
+      signal: options?.signal,
+      timeoutMs: LONG_OP_TIMEOUT_MS,
     }),
   codeDownloadUrl: (buildId: string) => `/api/builds/${buildId}/download/code`,
   executableDownloadUrl: (buildId: string) =>

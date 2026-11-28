@@ -60,6 +60,7 @@ from reforge_api.domain.approvals import (
 from reforge_api.domain.artifacts import put_artifact, read_artifact
 from reforge_api.domain.blueprints import get_version, load_document
 from reforge_api.domain.enums import (
+    BUILD_PIPELINE_VERSION,
     STAGE_ORDER,
     AgentType,
     ApprovedStage,
@@ -303,6 +304,10 @@ async def start_build(
         blueprint_version_id=version.id,
         status=BuildStatus.PENDING.value,
         stages={},
+        metrics={
+            "pipeline_version": BUILD_PIPELINE_VERSION,
+            "stage_plan": [stage.value for stage in STAGE_ORDER],
+        },
         idempotency_key=idempotency_key,
     )
     db.add(build)
@@ -534,6 +539,12 @@ async def run_build(
         assert_build_transition(build.status, BuildStatus.RUNNING)
         build.status = BuildStatus.RUNNING.value
         build.started_at = build.started_at or utcnow()
+        if not (build.metrics or {}).get("stage_plan") and not (build.stages or {}):
+            build.metrics = {
+                **(build.metrics or {}),
+                "pipeline_version": BUILD_PIPELINE_VERSION,
+                "stage_plan": [stage.value for stage in STAGE_ORDER],
+            }
     elif build.status in {BuildStatus.PAUSED.value, BuildStatus.FAILED.value}:
         assert_build_transition(build.status, BuildStatus.RUNNING)
         build.status = BuildStatus.RUNNING.value
@@ -579,6 +590,8 @@ async def run_build(
         await _finalize(ctx)
     except BuildCancelled:
         build.status = BuildStatus.CANCELLED.value
+        build.cancel_requested = False
+        build.pause_requested = False
         build.completed_at = utcnow()
         build.failure_summary = "cancelled by operator"
         await db.flush()
@@ -594,6 +607,7 @@ async def run_build(
         await db.commit()
     except BuildPaused as exc:
         build.status = BuildStatus.PAUSED.value
+        build.pause_requested = False
         build.failure_summary = f"paused: {exc}"[:1000] if str(exc) else None
         await db.flush()
         await publish(
@@ -606,6 +620,8 @@ async def run_build(
         await db.commit()
     except Exception as exc:
         build.status = BuildStatus.FAILED.value
+        build.pause_requested = False
+        build.cancel_requested = False
         build.completed_at = utcnow()
         build.failure_summary = str(exc)[:2000]
         await db.flush()
@@ -629,6 +645,7 @@ async def _finalize(ctx: BuildContext) -> None:
     build.status = BuildStatus.COMPLETED.value
     build.completed_at = utcnow()
     build.pause_requested = False
+    build.cancel_requested = False
     if ctx.project.status == ProjectStatus.BUILDING.value:
         await transition_project(ctx.db, ctx.project, ProjectStatus.TESTING, reason="validation complete")
     if ctx.project.status == ProjectStatus.TESTING.value:
@@ -1727,6 +1744,7 @@ async def _stage_artifact_packaging(ctx: BuildContext) -> None:
     await finish_task(ctx.db, review_task, result_artifact_id=review_artifact.id)
     ctx.artifacts["review-report"] = review_artifact.id
     ctx.build.metrics = {
+        **(ctx.build.metrics or {}),
         **metrics.model_dump(mode="json"),
         "review_verdict": review_output.verdict,
         "review_findings": len(review_output.findings),

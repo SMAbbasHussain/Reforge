@@ -524,11 +524,18 @@
 .coven-tree-row:hover {
   background: var(--coven-surface-raised);
 }
+[role="treeitem"]:focus-visible {
+  outline: none;
+}
+[role="treeitem"]:focus-visible > .coven-tree-row {
+  outline: 2px solid var(--coven-accent);
+  outline-offset: -2px;
+  background: var(--coven-surface-raised);
+}
 .coven-tree-file-row.is-active {
   background: rgba(212, 134, 83, 0.16);
   color: var(--coven-accent);
-  outline: 1px solid rgba(212, 134, 83, 0.4);
-  outline-offset: -1px;
+  box-shadow: inset 2px 0 0 var(--coven-accent);
 }
 .coven-tree-chevron {
   display: inline-flex;

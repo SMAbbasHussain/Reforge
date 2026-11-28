@@ -21,6 +21,8 @@ import {
   X,
 } from "lucide-react";
 import { api, ApiError, type Project, type User } from "@/lib/api";
+import { clearUserDrafts } from "@/lib/draft-storage";
+import { triggerHaptic } from "@/lib/haptics";
 import { formatProjectDate, presentProject } from "@/lib/project-presentation";
 import { CovenArt } from "@/components/coven/coven-art";
 import { CovenHeader } from "@/components/coven/coven-header";
@@ -140,29 +142,37 @@ export function Dashboard() {
     if (createInFlight.current) return;
     if (!name.trim()) {
       setCreateError("Give your project a name to continue.");
+      triggerHaptic("error");
       nameInput.current?.focus();
       return;
     }
     createInFlight.current = true;
     setCreating(true);
     setCreateError("");
+    let navigated = false;
     try {
       const project = await api.createProject(name.trim(), description.trim());
       setNotice(`${project.name} created. Opening your planning workspace…`);
+      triggerHaptic("confirm");
+      navigated = true;
       router.push(`/projects/${project.id}`);
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 401) {
+        navigated = true;
         router.replace("/login");
         return;
       }
+      triggerHaptic("error");
       setCreateError(
         caught instanceof ApiError
           ? caught.message
           : "Could not create your project. Your details are saved here; please try again.",
       );
     } finally {
-      createInFlight.current = false;
-      setCreating(false);
+      if (!navigated) {
+        createInFlight.current = false;
+        setCreating(false);
+      }
     }
   }
   async function signOut() {
@@ -170,6 +180,7 @@ export function Dashboard() {
     setSigningOut(true);
     setActionError("");
     try {
+      clearUserDrafts(user?.id);
       await api.logout();
       router.replace("/login");
     } catch (caught) {
@@ -333,6 +344,7 @@ export function Dashboard() {
                     className="coven-button"
                     type="submit"
                     disabled={creating}
+                    aria-busy={creating}
                   >
                     {creating ? (
                       <LoaderCircle
@@ -372,6 +384,7 @@ export function Dashboard() {
                 type="button"
                 onClick={() => void load(true)}
                 disabled={loading || refreshing}
+                aria-busy={refreshing}
               >
                 <RefreshCw
                   size={15}
@@ -380,6 +393,18 @@ export function Dashboard() {
                 />
                 {refreshing ? "Refreshing…" : "Refresh"}
               </button>
+            </div>
+            <div
+              className="coven-notice coven-notice-inline"
+              role="status"
+              aria-live="polite"
+            >
+              {notice && (
+                <>
+                  <Check size={16} aria-hidden="true" />
+                  <span>{notice}</span>
+                </>
+              )}
             </div>
             <div className="coven-project-toolbar">
               <div
@@ -611,14 +636,6 @@ export function Dashboard() {
               </ol>
             </section>
           </aside>
-        </div>
-        <div className="coven-notice" role="status" aria-live="polite">
-          {notice && (
-            <>
-              <Check size={16} aria-hidden="true" />
-              {notice}
-            </>
-          )}
         </div>
         <footer className="coven-footer">
           <span>A little imagination. A lot of possibility.</span>

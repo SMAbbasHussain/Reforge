@@ -173,6 +173,8 @@ class BuildOut(_Out):
     completed_at: datetime | None
     failure_summary: str | None
     repair_attempts: int
+    pause_requested: bool = False
+    cancel_requested: bool = False
 
 
 class ArtifactOut(_Out):
