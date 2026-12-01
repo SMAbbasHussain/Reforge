@@ -69,6 +69,14 @@ class Settings(BaseSettings):
     llm_embedding_dim: int = 1536
     llm_timeout_seconds: float = 25.0
 
+    # Bring your own key (BYOK): per-user / per-project provider credentials.
+    # Stored credentials are encrypted at rest with CREDENTIAL_ENCRYPTION_KEY or a
+    # generated 0600 key file under DATA_DIR (see security/secret_store.py).
+    byok_enabled: bool = True
+    byok_allow_server_fallback: bool = True
+    credential_encryption_key: str = ""
+    credential_key_file: Path | None = None
+
     # Execution
     sandbox_mode: str = "docker"
     sandbox_image: str = "reforge-sandbox:latest"
@@ -122,6 +130,7 @@ class Settings(BaseSettings):
             "analysis": self.llm_model_analysis,
             "selection": self.llm_model_selection,
             "integration": self.llm_model_integration,
+            "preview_edit": self.llm_model_integration,
             "repair": self.llm_model_repair,
             "review": self.llm_model_review or self.llm_model_analysis,
             "embedding": self.llm_model_embedding,
@@ -134,6 +143,9 @@ class Settings(BaseSettings):
             for item in self.llm_fallback_models.split(",")
             if item.strip()
         ]
+
+    def credential_key_path(self) -> Path:
+        return Path(self.credential_key_file or (Path(self.data_dir) / "credential.key"))
 
     def planning_fallback_models_list(self) -> list[str]:
         return [

@@ -108,10 +108,12 @@ async def test_full_system_lifecycle_auth_planning_discovery_build_export_and_ss
     assert len(candidates) >= 1
     assert all("chassis_alignment" in c for c in candidates)
 
-    # 9. Approve v2
+    # 9. Approve the reuse-upgraded version (discovery runs before approval and
+    # creates a new version when it changes strategies or integration contracts).
+    approved_id = disc_res.json().get("blueprint_version_id") or v2_id
     approve_v2 = await client.post(
-        f"/api/blueprints/{v2_id}/approve",
-        json={"decision": "granted", "comment": "Approved v2 with audit-log"},
+        f"/api/blueprints/{approved_id}/approve",
+        json={"decision": "granted", "comment": "Approved reuse-first plan with audit-log"},
     )
     assert approve_v2.status_code == 200
 

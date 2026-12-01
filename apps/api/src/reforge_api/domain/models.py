@@ -82,6 +82,43 @@ class Project(Base):
     )
 
 
+class ProviderCredential(Base):
+    """A bring-your-own-key LLM credential owned by a user or a project.
+
+    Only the encrypted secret and a short display hint are persisted; the
+    plaintext key is never written to the database, logs or API responses.
+    """
+
+    __tablename__ = "provider_credentials"
+    __table_args__ = (
+        UniqueConstraint("user_id", "provider", "scope_key", name="uq_provider_credential_scope"),
+    )
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    scope: Mapped[str] = mapped_column(String(16), default="user", nullable=False)
+    # "user" for account-wide keys, "project:<project_id>" for project overrides.
+    scope_key: Mapped[str] = mapped_column(String(80), nullable=False)
+    project_id: Mapped[str | None] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), index=True, nullable=True
+    )
+    provider: Mapped[str] = mapped_column(String(40), nullable=False)
+    label: Mapped[str] = mapped_column(String(120), default="", nullable=False)
+    encrypted_api_key: Mapped[str] = mapped_column(Text, nullable=False)
+    key_hint: Mapped[str] = mapped_column(String(16), default="", nullable=False)
+    base_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    model_overrides: Mapped[dict[str, Any]] = mapped_column(JsonType, default=dict, nullable=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_tested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_test_status: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    last_test_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = _created()
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
+
+
 class BlueprintVersion(Base):
     __tablename__ = "blueprint_versions"
     __table_args__ = (UniqueConstraint("project_id", "version", name="uq_blueprint_project_version"),)
@@ -142,6 +179,10 @@ class ModuleRecord(Base):
     )
     package_dependencies: Mapped[list[Any]] = mapped_column(
         JsonType, default=list, nullable=False
+    )
+    # Persisted reuse surface + integration contract approved with the blueprint.
+    integration: Mapped[dict[str, Any]] = mapped_column(
+        JsonType, default=dict, nullable=False
     )
     status: Mapped[str] = mapped_column(String(32), default="proposed", nullable=False)
 
@@ -339,6 +380,7 @@ class RepositoryAnalysis(Base):
     test_commands: Mapped[list[Any]] = mapped_column(JsonType, default=list, nullable=False)
     security_findings: Mapped[list[Any]] = mapped_column(JsonType, default=list, nullable=False)
     license_findings: Mapped[dict[str, Any]] = mapped_column(JsonType, default=dict, nullable=False)
+    integration_surfaces: Mapped[list[Any]] = mapped_column(JsonType, default=list, nullable=False)
     confidence: Mapped[float] = mapped_column(Float, default=0.5, nullable=False)
     created_at: Mapped[datetime] = _created()
 

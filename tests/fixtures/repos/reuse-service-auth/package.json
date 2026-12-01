@@ -1,0 +1,11 @@
+{
+  "name": "reuse-service-auth",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Deployable authentication session service",
+  "license": "MIT",
+  "scripts": {
+    "start": "node dist/server.js",
+    "serve": "node dist/server.js"
+  }
+}

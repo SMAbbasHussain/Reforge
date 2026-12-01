@@ -6,6 +6,7 @@ from fastapi import APIRouter
 
 from reforge_api.api.deps import CurrentUser, OwnedProject, SessionDep
 from reforge_api.api.schemas import PlanningResultOut, PlanningStartRequest
+from reforge_api.providers.llm.byok import resolve_llm_for_project
 from reforge_api.workflows.planning import run_planning
 
 router = APIRouter(prefix="/api", tags=["planning"])
@@ -18,12 +19,14 @@ async def start_planning(
     db: SessionDep,
     user: CurrentUser,
 ):
+    resolution = await resolve_llm_for_project(db, project)
     workflow, version = await run_planning(
         db,
         project,
         idea=payload.idea,
         constraints=payload.constraints,
         repository_urls=payload.repository_urls,
+        llm=resolution.provider,
     )
     document = (version.document if version else {}) or {}
     return PlanningResultOut(

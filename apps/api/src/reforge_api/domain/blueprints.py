@@ -100,6 +100,11 @@ async def _sync_children(
                 requires=list(module.requires),
                 composition_strategy=str(module.composition_strategy),
                 package_dependencies=list(module.package_dependencies),
+                integration=(
+                    module.integration.model_dump(mode="json")
+                    if module.integration
+                    else {}
+                ),
                 status=str(module.status),
             )
         )

@@ -1,4 +1,4 @@
-import type { Blueprint } from "./generated/blueprint";
+import type { Blueprint, ModuleIntegration } from "./generated/blueprint";
 
 export type User = {
   id: string;
@@ -85,6 +85,30 @@ export type DiscoveryResult = {
   modules: Record<string, unknown>;
   selection: Record<string, unknown>;
   budgets: Record<string, { queries?: number; candidates?: number }>;
+  reuse_plans?: Record<string, ReusePlan>;
+  reuse_changes?: ReuseChange[];
+  blueprint_version_id?: string | null;
+  blueprint_version?: number | null;
+  requires_approval?: boolean;
+};
+
+export type ReusePlan = {
+  module_id: string;
+  mode: string;
+  priority: number;
+  strategy: string;
+  reason: string;
+  dependency: { name: string; version: string } | null;
+  integration: ModuleIntegration;
+};
+
+export type ReuseChange = {
+  module_id: string;
+  from_strategy: string;
+  to_strategy: string;
+  mode: string;
+  priority: number;
+  reason: string;
 };
 
 export type StageInfo = {
@@ -275,6 +299,19 @@ export type BuildManifest = {
     reason?: string;
   }[];
   module_composition?: Record<string, string>;
+  integrations?: {
+    module_id: string;
+    repository: string;
+    mode: string;
+    priority: number;
+    license: string | null;
+    dependency: Record<string, string>;
+    base_url: string | null;
+    env_vars: string[];
+    service: Record<string, string>;
+    glue_files: string[];
+    reason: string;
+  }[];
   composition?: {
     extracted_lines: number;
     generated_glue_lines: number;
@@ -293,6 +330,60 @@ export type BuildManifest = {
     details: Record<string, string>;
   };
   created_at: string;
+};
+
+export type ProviderPreset = {
+  slug: string;
+  label: string;
+  base_url: string;
+  default_model: string;
+  supports_embeddings: boolean;
+  requires_base_url: boolean;
+};
+
+export type ProviderCredential = {
+  id: string;
+  provider: string;
+  label: string;
+  scope: "user" | "project";
+  project_id: string | null;
+  base_url: string | null;
+  models: Record<string, string>;
+  key_hint: string;
+  enabled: boolean;
+  last_tested_at: string | null;
+  last_test_status: string | null;
+  last_test_error: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ProviderStatus = {
+  byok_enabled: boolean;
+  server_fallback_allowed: boolean;
+  active_source: "user" | "project" | "server";
+  active_provider: string;
+  active_models: Record<string, string>;
+  credential_id: string | null;
+  credentials: ProviderCredential[];
+  presets: ProviderPreset[];
+};
+
+export type ProviderTestResult = {
+  ok: boolean;
+  provider: string;
+  latency_ms: number;
+  error: string | null;
+};
+
+export type SaveProviderKeyPayload = {
+  provider: string;
+  api_key: string;
+  label?: string;
+  base_url?: string | null;
+  project_id?: string | null;
+  models?: Record<string, string>;
+  enabled?: boolean;
 };
 
 export class ApiError extends Error {
@@ -610,4 +701,25 @@ export const api = {
   artifactText: async (artifactId: string): Promise<string> =>
     (await artifactBody(artifactId)).text(),
   artifactUrl: (artifactId: string) => `/api/artifacts/${artifactId}/content`,
+
+  providerStatus: (projectId?: string) =>
+    request<ProviderStatus>(
+      `/api/provider-keys/status${projectId ? `?project_id=${encodeURIComponent(projectId)}` : ""}`,
+    ),
+  listProviderKeys: () => request<ProviderCredential[]>("/api/provider-keys"),
+  saveProviderKey: (payload: SaveProviderKeyPayload) =>
+    request<ProviderCredential>("/api/provider-keys", {
+      method: "POST",
+      body: payload,
+    }),
+  deleteProviderKey: (credentialId: string) =>
+    request<{ message: string }>(
+      `/api/provider-keys/${encodeURIComponent(credentialId)}`,
+      { method: "DELETE" },
+    ),
+  testProviderKey: (credentialId: string) =>
+    request<ProviderTestResult>(
+      `/api/provider-keys/${encodeURIComponent(credentialId)}/test`,
+      { method: "POST", timeoutMs: 60_000 },
+    ),
 };

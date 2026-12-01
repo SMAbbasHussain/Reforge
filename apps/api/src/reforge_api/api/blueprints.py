@@ -133,4 +133,9 @@ async def discover_candidates(
         modules=summary.get("modules", {}),
         selection=summary.get("selection", {}),
         budgets=summary.get("budgets", {}),
+        reuse_plans=summary.get("reuse_plans", {}),
+        reuse_changes=summary.get("reuse_changes", []),
+        blueprint_version_id=summary.get("blueprint_version_id"),
+        blueprint_version=summary.get("blueprint_version"),
+        requires_approval=bool(summary.get("requires_approval")),
     )

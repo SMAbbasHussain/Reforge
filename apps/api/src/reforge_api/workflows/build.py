@@ -24,6 +24,7 @@ from reforge_observability import bind_context, get_logger, metrics
 from reforge_provenance import (
     FileProvenance,
     GeneratedFile,
+    IntegrationProvenance,
     TransformationRecord,
     ValidationSummary,
     build_manifest,
@@ -98,12 +99,16 @@ from reforge_api.execution.test_runner import (
 )
 from reforge_api.execution.workspaces import create_workspace, resolve_workspace, workspace_checkpoint
 from reforge_api.extraction.closure import ExtractionPlan, plan_extraction
-from reforge_api.extraction.composition import CompositionResult, compose_module
+from reforge_api.extraction.composition import (
+    CompositionResult,
+    compose_integration,
+    compose_module,
+)
 from reforge_api.extraction.copy import ExtractionResult, LicensePolicyViolation, extract_module
 from reforge_api.extraction.typescript import analyze_typescript_texts
 from reforge_api.intelligence.analysis import analyze_snapshot, latest_analysis
 from reforge_api.intelligence.snapshots import acquire_snapshot, read_snapshot_files
-from reforge_api.providers import get_llm_provider, get_repository_provider
+from reforge_api.providers import get_repository_provider
 from reforge_api.providers.github import RepositoryProvider
 from reforge_api.providers.llm.base import LLMProvider
 from reforge_api.security.injection import scan_untrusted_files
@@ -169,6 +174,7 @@ class BuildContext:
     dependencies: dict[str, str] = field(default_factory=dict)
     conflicts: list[dict[str, Any]] = field(default_factory=list)
     validation: ValidationReport | None = None
+    integration_plans: dict[str, dict[str, Any]] = field(default_factory=dict)
     product_verification: dict[str, Any] = field(default_factory=dict)
     cleanup_report: dict[str, Any] = field(default_factory=dict)
 
@@ -460,6 +466,12 @@ async def _rehydrate_context(ctx: BuildContext) -> None:
                 ctx.generated[module_id] = CompositionResult(
                     module_id=module_id,
                     strategy=str(payload.get("strategy") or "generate"),
+                    mode=payload.get("mode"),
+                    integration=dict(payload.get("integration") or {}),
+                    env_vars=list(payload.get("env_vars") or []),
+                    dependency=payload.get("dependency"),
+                    service=dict(payload.get("service") or {}),
+                    attribution=payload.get("attribution"),
                     files=list(payload.get("files") or []),
                     generated_files=[
                         GeneratedFile.model_validate(item)
@@ -510,6 +522,10 @@ async def run_build(
         await db.flush()
 
     settings = get_settings()
+    if llm is None:
+        from reforge_api.providers.llm.byok import resolve_llm_for_project
+
+        llm = (await resolve_llm_for_project(db, project, settings=settings)).provider
     ctx = BuildContext(
         db=db,
         build=build,
@@ -519,9 +535,14 @@ async def run_build(
         workspace=workspace,
         root=resolve_workspace(workspace),
         settings=settings,
-        llm=llm or get_llm_provider(),
+        llm=llm,
         provider=provider or get_repository_provider(),
         sandbox=sandbox or get_sandbox(),
+        integration_plans={
+            module.id: module.integration.model_dump(mode="json")
+            for module in blueprint.modules
+            if module.integration is not None
+        },
     )
     bind_context(project_id=project.id, build_id=build.id)
 
@@ -696,6 +717,11 @@ def _stage_handlers() -> dict[BuildStage, Callable[[BuildContext], Awaitable[Non
 async def _stage_blueprint_validation(ctx: BuildContext) -> None:
     blueprint = validate_blueprint(ctx.version.document)
     order = topological_order(blueprint)
+    ctx.integration_plans = {
+        module.id: module.integration.model_dump(mode="json")
+        for module in blueprint.modules
+        if module.integration is not None
+    }
     artifact = await put_artifact(
         ctx.db,
         project_id=ctx.project.id,
@@ -709,6 +735,7 @@ async def _stage_blueprint_validation(ctx: BuildContext) -> None:
             "composition_strategies": {
                 module.id: str(module.composition_strategy) for module in blueprint.modules
             },
+            "integration_plans": ctx.integration_plans,
         },
         build_id=ctx.build.id,
     )
@@ -779,14 +806,26 @@ async def _stage_repository_acquisition(ctx: BuildContext) -> None:
         if evaluation is None:
             ctx.deferred.append(module.id)
             continue
+        repository = await ctx.db.get(Repository, evaluation.repository_id)
+        if repository is None:
+            ctx.deferred.append(module.id)
+            continue
+        approved_plan = ctx.integration_plans.get(module.id) or {}
+        approved_mode = str(approved_plan.get("mode") or "")
+        if approved_mode in {"package", "sdk", "hosted_api", "service"}:
+            # Package/API/service reuse needs no source snapshot; cloning here
+            # would only tempt the build into reimplementing the surface.
+            ctx.selections[module.id] = ModuleSelection(
+                module_id=module.id,
+                repository=repository,
+                evaluation=evaluation,
+                snapshot=None,
+            )
+            continue
         funnel_evidence = evaluation.evidence or {}
         if "clone_approved" in funnel_evidence and not funnel_evidence.get("clone_approved"):
             # Tier 4 is the only gate that permits a clone; candidates that did
             # not reach it stay metadata-only and the module is deferred.
-            ctx.deferred.append(module.id)
-            continue
-        repository = await ctx.db.get(Repository, evaluation.repository_id)
-        if repository is None:
             ctx.deferred.append(module.id)
             continue
         snapshot = await acquire_snapshot(
@@ -887,7 +926,18 @@ async def _stage_extraction_planning(ctx: BuildContext) -> None:
     modules = {module.id: module for module in ctx.blueprint.modules}
     for module_id, selection in ctx.selections.items():
         module = modules.get(module_id)
-        if module is None or selection.snapshot is None or selection.analysis is None:
+        if module is None:
+            continue
+        if (ctx.integration_plans.get(module_id) or {}).get("mode") in {
+            "package",
+            "sdk",
+            "hosted_api",
+            "service",
+        }:
+            # Approved package/API/service integrations have no source snapshot;
+            # their glue is generated from the persisted contract instead.
+            continue
+        if selection.snapshot is None or selection.analysis is None:
             ctx.deferred.append(module_id)
             continue
         files = await read_snapshot_files(selection.snapshot)
@@ -989,9 +1039,91 @@ async def _ensure_approval(ctx: BuildContext, *, approval_type: ApprovedStage, p
     return approval.id
 
 
+async def _record_reuse_integration(
+    ctx: BuildContext,
+    module: Any,
+    selection: ModuleSelection,
+    composed: CompositionResult,
+) -> None:
+    module_id = module.id
+    mode = str(composed.mode or "package")
+    destination_paths = list(composed.files)
+    component = (
+        await ctx.db.execute(
+            select(IntegrationComponent).where(
+                IntegrationComponent.build_id == ctx.build.id,
+                IntegrationComponent.module_id == module_id,
+            )
+        )
+    ).scalars().first()
+    if component is None:
+        component = IntegrationComponent(
+            id=f"icp_{module_id}_{ctx.build.id[-8:]}",
+            build_id=ctx.build.id,
+            module_id=module_id,
+        )
+        ctx.db.add(component)
+    component.snapshot_id = None
+    component.source_paths = []
+    component.destination_paths = destination_paths
+    component.transformation_records = [
+        record.model_dump(mode="json") for record in composed.transformations
+    ]
+    component.integration_status = IntegrationStatus.INTEGRATED.value
+    if mode in {"package", "sdk"}:
+        dependency = composed.dependency or {}
+        usage_summary = (
+            f"Installed {dependency.get('name', 'upstream package')}@"
+            f"{dependency.get('version', 'latest')} and generated only the adapter for "
+            f"{module.name}."
+        )
+    else:
+        env_names = ", ".join(str(item.get("name")) for item in composed.env_vars)
+        usage_summary = (
+            f"Integrated the upstream {mode.replace('_', ' ')} through a typed HTTP client "
+            f"({env_names or 'configured base URL'}) for {module.name}; no upstream code was copied."
+        )
+    selection.evaluation.evidence = {
+        **(selection.evaluation.evidence or {}),
+        "composition_strategy": str(module.composition_strategy),
+        "integration_mode": mode,
+        "used_files": destination_paths,
+        "destination_paths": destination_paths,
+        "commit_sha": None,
+        "usage_summary": usage_summary,
+    }
+    artifact = await put_artifact(
+        ctx.db,
+        project_id=ctx.project.id,
+        kind=f"composition-{module_id}",
+        data=composed.as_dict(),
+        build_id=ctx.build.id,
+    )
+    ctx.artifacts[f"composition-{module_id}"] = artifact.id
+    await publish(
+        ctx.db,
+        project_id=ctx.project.id,
+        event_type=EventType.SOURCE_EXTRACTED,
+        payload={
+            "module_id": module_id,
+            "strategy": str(module.composition_strategy),
+            "mode": mode,
+            "files": len(destination_paths),
+            "artifact_id": artifact.id,
+        },
+        build_id=ctx.build.id,
+    )
+
+
 async def _stage_source_extraction(ctx: BuildContext) -> None:
     if not ctx.plans and ctx.selections:
         await _stage_extraction_planning(ctx)
+    reuse_ids = {
+        module.id
+        for module in ctx.blueprint.modules
+        if (ctx.integration_plans.get(module.id) or {}).get("mode")
+        in {"package", "sdk", "hosted_api", "service"}
+    }
     license_granted = await has_granted_approval(
         ctx.db, ctx.project.id, ApprovedStage.LICENSE_EXCEPTION
     )
@@ -1001,6 +1133,8 @@ async def _stage_source_extraction(ctx: BuildContext) -> None:
     modules = {module.id: module for module in ctx.blueprint.modules}
     blocked: list[dict[str, Any]] = []
     for module_id, plan in ctx.plans.items():
+        if module_id in reuse_ids:
+            continue
         selection = ctx.selections.get(module_id)
         module = modules.get(module_id)
         if selection is None or module is None:
@@ -1156,6 +1290,32 @@ async def _stage_source_extraction(ctx: BuildContext) -> None:
             },
             build_id=ctx.build.id,
         )
+    for module in ctx.blueprint.modules:
+        if module.id not in reuse_ids:
+            continue
+        selection = ctx.selections.get(module.id)
+        if selection is None:
+            ctx.deferred.append(module.id)
+            continue
+        approved_plan = ctx.integration_plans.get(module.id) or {}
+        try:
+            composed = compose_integration(
+                module=module,
+                destination_root=ctx.root,
+                plan=approved_plan,
+                upstream_reference=selection.repository.canonical_url,
+            )
+        except ReforgeError as exc:
+            ctx.deferred.append(module.id)
+            log.warning(
+                "reuse_integration_failed",
+                build_id=ctx.build.id,
+                module_id=module.id,
+                error=exc.message,
+            )
+            continue
+        ctx.generated[module.id] = composed
+        await _record_reuse_integration(ctx, module, selection, composed)
     await ctx.db.flush()
     if blocked:
         raise ApprovalBlocked(
@@ -1238,6 +1398,15 @@ async def _stage_dependency_resolution(ctx: BuildContext) -> None:
         if str(module.composition_strategy) == "package":
             for dependency in module.package_dependencies:
                 ctx.dependencies.setdefault(str(dependency), "latest")
+        plan = ctx.integration_plans.get(module.id) or {}
+        dependency = str(plan.get("dependency_name") or "").strip()
+        if dependency:
+            # The approved integration contract names the exact upstream
+            # dependency that must be installed, even when it differs from the
+            # coarse package_dependencies list.
+            ctx.dependencies[dependency] = str(
+                plan.get("dependency_version") or "latest"
+            )
     modules = sorted(ctx.extractions) + sorted(ctx.generated) + sorted(set(ctx.deferred))
     written = write_app_scaffold(
         ctx.root,
@@ -1674,6 +1843,47 @@ async def _stage_artifact_packaging(ctx: BuildContext) -> None:
         strategy_counts[strategy] = strategy_counts.get(strategy, 0) + 1
 
     validation = ctx.validation or ValidationReport()
+    integrations: list[IntegrationProvenance] = []
+    for module in ctx.blueprint.modules:
+        plan = ctx.integration_plans.get(module.id) or {}
+        mode = str(plan.get("mode") or "")
+        if mode not in {"package", "sdk", "hosted_api", "service"}:
+            continue
+        composed = ctx.generated.get(module.id)
+        attribution = composed.attribution if composed else None
+        dependency = (attribution or {}).get("dependency") or {}
+        integrations.append(
+            IntegrationProvenance(
+                module_id=module.id,
+                repository=str(plan.get("repository_url") or ""),
+                mode=mode,
+                priority=int(plan.get("priority") or 6),
+                license=str(plan.get("license_spdx") or "") or None,
+                dependency={
+                    str(key): str(value) for key, value in dict(dependency).items()
+                },
+                base_url=str(plan.get("base_url") or "") or None,
+                env_vars=[
+                    str(item.get("name"))
+                    for item in plan.get("env_vars") or []
+                    if item.get("name")
+                ],
+                service={
+                    str(key): str(value)
+                    for key, value in dict(plan.get("service") or {}).items()
+                },
+                glue_files=[
+                    record.path for record in composed.generated_files
+                ]
+                if composed
+                else [],
+                reason=str(plan.get("reason") or ""),
+                notice_text=(
+                    f"{module.id} reuses {plan.get('repository_url') or 'an upstream surface'} "
+                    f"through its {mode} contract"
+                ),
+            )
+        )
     metrics = composition_metrics(
         extracted_lines=extracted_lines,
         generated_glue_lines=generated_lines,
@@ -1707,6 +1917,7 @@ async def _stage_artifact_packaging(ctx: BuildContext) -> None:
         ),
         dependency_lock_hashes={},
         configuration_hash=ctx.version.document.get("schema_version", "1.1"),
+        integrations=integrations,
     )
     (ctx.root / "BUILD_MANIFEST.json").write_text(
         manifest.model_dump_json(indent=2), encoding="utf-8"

@@ -26,7 +26,7 @@ from reforge_api.domain.models import BlueprintVersion, Project, Workflow
 from reforge_api.domain.projects import transition_project
 from reforge_api.events.bus import publish
 from reforge_api.events.types import EventType
-from reforge_api.providers.llm import get_llm_provider
+from reforge_api.providers.llm import LLMProvider, get_llm_provider
 from reforge_api.security.policies import planning_mode
 from reforge_api.shared.errors import NotFound, ReforgeError
 from reforge_api.shared.ids import new_id
@@ -46,10 +46,11 @@ async def run_planning(
     constraints: dict[str, str] | None = None,
     repository_urls: list[str] | None = None,
     resume_workflow_id: str | None = None,
+    llm: LLMProvider | None = None,
 ) -> tuple[Workflow, BlueprintVersion | None]:
     """Run or resume a planning workflow and return the resulting blueprint version."""
     bind_context(project_id=project.id)
-    agent = PlanningAgent(get_llm_provider())
+    agent = PlanningAgent(llm or get_llm_provider())
 
     workflow: Workflow
     state: dict[str, Any]

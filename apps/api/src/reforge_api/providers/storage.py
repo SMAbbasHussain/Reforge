@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import shutil
 from pathlib import Path
 from typing import Protocol
 
@@ -23,6 +24,9 @@ class ArtifactStore(Protocol):
         ...
 
     async def exists(self, key: str) -> bool:
+        ...
+
+    async def delete_prefix(self, prefix: str) -> int:
         ...
 
 
@@ -57,6 +61,19 @@ class LocalArtifactStore:
 
     async def exists(self, key: str) -> bool:
         return self._path(key).exists()
+
+    async def delete_prefix(self, prefix: str) -> int:
+        target = self._path(prefix.strip("/"))
+        if target.resolve() == self.root.resolve():
+            raise ValueError("refusing to delete entire artifact root")
+        if not target.exists():
+            return 0
+        if target.is_file():
+            await asyncio.to_thread(target.unlink, True)
+            return 1
+        count = sum(1 for p in target.rglob("*") if p.is_file())
+        await asyncio.to_thread(shutil.rmtree, target, True)
+        return count
 
 
 class S3ArtifactStore:
@@ -114,6 +131,24 @@ class S3ArtifactStore:
                 return False
 
         return await asyncio.to_thread(_head)
+
+    async def delete_prefix(self, prefix: str) -> int:
+        cleaned = prefix.strip("/")
+        if not cleaned:
+            raise ValueError("refusing to delete empty prefix")
+
+        def _delete_all() -> int:
+            deleted = 0
+            paginator = self._client.get_paginator("list_objects_v2")
+            for page in paginator.paginate(Bucket=self._bucket, Prefix=f"{cleaned}/"):
+                objects = [{"Key": item["Key"]} for item in page.get("Contents", [])]
+                if not objects:
+                    continue
+                self._client.delete_objects(Bucket=self._bucket, Delete={"Objects": objects})
+                deleted += len(objects)
+            return deleted
+
+        return await asyncio.to_thread(_delete_all)
 
 
 _store: ArtifactStore | None = None

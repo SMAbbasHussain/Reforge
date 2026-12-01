@@ -7,7 +7,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from reforge_blueprint_schema.models import Blueprint, CompositionStrategy
+from reforge_blueprint_schema.models import Blueprint, CompositionStrategy, IntegrationMode
 
 
 class BlueprintValidationError(ValueError):
@@ -16,6 +16,62 @@ class BlueprintValidationError(ValueError):
     def __init__(self, errors: list[str]) -> None:
         self.errors = errors
         super().__init__("; ".join(errors))
+
+
+def _integration_errors(module: Any) -> list[str]:
+    """The persisted integration contract and the composition strategy must agree."""
+    integration = module.integration
+    if integration is None:
+        return []
+    mode = str(integration.mode)
+    strategy = str(module.composition_strategy)
+    errors: list[str] = []
+    if mode in {IntegrationMode.PACKAGE.value, IntegrationMode.SDK.value}:
+        if strategy != CompositionStrategy.PACKAGE.value:
+            errors.append(
+                f"module {module.id} integrates a {mode} surface but does not use the package strategy"
+            )
+        dependency = str(integration.dependency_name or "").strip()
+        if not dependency:
+            errors.append(
+                f"module {module.id} integrates a {mode} surface without a dependency_name"
+            )
+        elif dependency not in {str(item) for item in module.package_dependencies}:
+            errors.append(
+                f"module {module.id} dependency {dependency} is missing from package_dependencies"
+            )
+    elif mode in {IntegrationMode.HOSTED_API.value, IntegrationMode.SERVICE.value}:
+        if strategy != CompositionStrategy.ADAPT_PATTERN.value:
+            errors.append(
+                f"module {module.id} integrates a {mode} surface but does not use the "
+                "adapt_pattern strategy for its thin HTTP client"
+            )
+        if mode == IntegrationMode.SERVICE.value and not integration.service:
+            errors.append(
+                f"module {module.id} integrates a deployable service without a service descriptor"
+            )
+    elif mode == IntegrationMode.SOURCE.value:
+        if strategy != CompositionStrategy.EXTRACT.value:
+            errors.append(
+                f"module {module.id} reuses upstream source but does not use the extract strategy"
+            )
+    elif mode == IntegrationMode.NONE.value and not str(integration.generated_reason or "").strip():
+        errors.append(
+            f"module {module.id} records no reusable surface but no reason for generating it"
+        )
+    if mode in {
+        IntegrationMode.HOSTED_API.value,
+        IntegrationMode.SDK.value,
+        IntegrationMode.PACKAGE.value,
+        IntegrationMode.SERVICE.value,
+    } and not str(integration.repository_url or "").strip():
+        errors.append(
+            f"module {module.id} integrates a {mode} surface without the upstream repository URL"
+        )
+    env_names = [env.name for env in integration.env_vars]
+    for duplicate in sorted({name for name in env_names if env_names.count(name) > 1}):
+        errors.append(f"module {module.id} declares duplicate integration env var {duplicate}")
+    return errors
 
 
 def _structural_errors(blueprint: Blueprint) -> list[str]:
@@ -55,6 +111,7 @@ def _structural_errors(blueprint: Blueprint) -> list[str]:
             errors.append(
                 f"module {module.id} uses the package strategy but declares no package_dependencies"
             )
+        errors.extend(_integration_errors(module))
 
     chassis = blueprint.target_chassis
     if chassis.framework not in chassis.allowed_http_frameworks:

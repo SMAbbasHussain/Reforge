@@ -89,6 +89,14 @@ export function clearDraft(
   }
 }
 
+export function clearProjectDrafts(
+  userId: string | null | undefined,
+  projectId: string,
+): void {
+  clearDraft(userId, projectId, "idea");
+  clearDraft(userId, projectId, "blueprint-json");
+}
+
 export function clearUserDrafts(userId?: string | null): void {
   if (typeof window === "undefined") return;
   const prefix = `${DRAFT_PREFIX}${userSegment(userId)}:`;

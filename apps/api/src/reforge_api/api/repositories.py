@@ -9,7 +9,7 @@ from reforge_api.api.deps import CurrentUser, SessionDep
 from reforge_api.api.schemas import AnalysisOut, RepositoryOut, SearchRetrievalRequest, SnapshotOut
 from reforge_api.domain.models import Repository, RepositoryAnalysis, RepositorySnapshot
 from reforge_api.intelligence.retrieval import hybrid_search
-from reforge_api.providers.llm import get_llm_provider
+from reforge_api.providers.llm.byok import resolve_llm_for_user
 from reforge_api.shared.errors import NotFound
 
 router = APIRouter(prefix="/api", tags=["repositories"])
@@ -58,11 +58,12 @@ async def latest_repository_analysis(repository_id: str, db: SessionDep, user: C
 
 @router.post("/retrieval/search")
 async def search(payload: SearchRetrievalRequest, db: SessionDep, user: CurrentUser):
+    resolution = await resolve_llm_for_user(db, user.id)
     hits = await hybrid_search(
         db,
         query=payload.query,
         snapshot_ids=[payload.snapshot_id] if payload.snapshot_id else None,
         limit=max(1, min(payload.limit, 50)),
-        llm=get_llm_provider(),
+        llm=resolution.provider,
     )
     return {"query": payload.query, "hits": [hit.as_dict() for hit in hits]}

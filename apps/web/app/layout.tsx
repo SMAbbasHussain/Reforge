@@ -11,6 +11,7 @@ import "./planning.css";
 import "./build.css";
 import "./explorer.css";
 import "./auth.css";
+import "./refinement.css";
 
 export const metadata: Metadata = {
   title: "Reforge",

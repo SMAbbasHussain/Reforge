@@ -1,0 +1,17 @@
+{
+  "id": "repo-reuse-api-auth",
+  "owner": "fixtures",
+  "name": "reuse-api-auth",
+  "description": "Hosted authentication and session API for login and identity",
+  "license": "MIT",
+  "language": "TypeScript",
+  "topics": [
+    "authentication",
+    "session",
+    "login",
+    "api"
+  ],
+  "stars": 280,
+  "url": "https://example.invalid/fixtures/reuse-api-auth",
+  "hidden": true
+}

@@ -1,0 +1,10 @@
+{
+  "name": "reuse-api-auth",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Hosted authentication API",
+  "license": "MIT",
+  "scripts": {
+    "start": "node dist/server.js"
+  }
+}

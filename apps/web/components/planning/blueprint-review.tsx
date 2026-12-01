@@ -349,6 +349,77 @@ export function BlueprintReview({ state }: { state: ProjectPlanning }) {
                     <span className="coven-status neutral">
                       {module.composition_strategy.replaceAll("_", " ")}
                     </span>
+                    {module.integration && (
+                      <details open>
+                        <summary>
+                          Integration contract{" "}
+                          <ChevronDown size={14} aria-hidden="true" />
+                        </summary>
+                        <dl>
+                          <dt>Reuse surface</dt>
+                          <dd>
+                            {module.integration.mode.replaceAll("_", " ")} · priority{" "}
+                            {module.integration.priority}
+                          </dd>
+                          {module.integration.repository_url && (
+                            <>
+                              <dt>Upstream</dt>
+                              <dd>
+                                <a
+                                  href={module.integration.repository_url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                >
+                                  {module.integration.repository_url}
+                                </a>
+                              </dd>
+                            </>
+                          )}
+                          {module.integration.dependency_name && (
+                            <>
+                              <dt>Dependency</dt>
+                              <dd>
+                                {module.integration.dependency_name}@
+                                {module.integration.dependency_version || "latest"}
+                              </dd>
+                            </>
+                          )}
+                          {module.integration.base_url && (
+                            <>
+                              <dt>Base URL</dt>
+                              <dd>{module.integration.base_url}</dd>
+                            </>
+                          )}
+                          {!!module.integration.env_vars?.length && (
+                            <>
+                              <dt>Environment</dt>
+                              <dd>
+                                {module.integration.env_vars
+                                  .map(
+                                    (item) =>
+                                      `${item.name}${item.required ? " (required)" : ""}`,
+                                  )
+                                  .join(", ")}
+                              </dd>
+                            </>
+                          )}
+                          {module.integration.license_spdx && (
+                            <>
+                              <dt>License</dt>
+                              <dd>{module.integration.license_spdx}</dd>
+                            </>
+                          )}
+                          <dt>Why</dt>
+                          <dd>{module.integration.reason}</dd>
+                          {module.integration.generated_reason && (
+                            <>
+                              <dt>Generated because</dt>
+                              <dd>{module.integration.generated_reason}</dd>
+                            </>
+                          )}
+                        </dl>
+                      </details>
+                    )}
                     <details>
                       <summary>
                         Module interfaces{" "}

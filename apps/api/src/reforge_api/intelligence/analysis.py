@@ -9,6 +9,7 @@ reference so nothing inferred is presented as verified fact.
 from __future__ import annotations
 
 import asyncio
+import json
 from typing import Any
 
 from reforge_observability import get_logger
@@ -16,6 +17,7 @@ from reforge_provenance import LicenseStatus, license_status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from reforge_api.discovery.surfaces import detect_surfaces, summarize_surfaces
 from reforge_api.domain.models import (
     DependencyRecord,
     DocumentChunk,
@@ -79,6 +81,7 @@ async def analyze_snapshot(
 
     languages = sorted({source.language for source in sources if source.language != "unknown"})
     manifests: dict[str, Any] = {}
+    package_manifests: dict[str, Any] = {}
     dependencies: list[dict[str, Any]] = []
     build_commands: list[str] = []
     test_commands: list[str] = []
@@ -86,7 +89,14 @@ async def analyze_snapshot(
         name = path.rsplit("/", 1)[-1]
         if name not in {"package.json", "pyproject.toml", "requirements.txt"}:
             continue
-        parsed = parse_manifest(path, files[path].decode("utf-8", errors="replace"))
+        text = files[path].decode("utf-8", errors="replace")
+        if name == "package.json":
+            try:
+                parsed_document = json.loads(text)
+                package_manifests[path] = parsed_document if isinstance(parsed_document, dict) else {}
+            except json.JSONDecodeError:
+                package_manifests[path] = {}
+        parsed = parse_manifest(path, text)
         if not parsed:
             continue
         manifests[path] = parsed
@@ -131,6 +141,26 @@ async def analyze_snapshot(
     license_findings = detect_license(files)
     entry_points = detect_entry_points(sources)
     env_vars = collect_env_vars(sources)
+    readme_candidates = sorted(
+        (path for path in files if path.rsplit("/", 1)[-1].lower() == "readme.md"),
+        key=lambda path: path.count("/"),
+    )
+    readme_text = (
+        files[readme_candidates[0]].decode("utf-8", errors="replace")
+        if readme_candidates
+        else ""
+    )
+    primary_manifest: dict[str, Any] = package_manifests.get("package.json") or next(
+        iter(package_manifests.values()), {}
+    )
+    surfaces = detect_surfaces(
+        package_json=primary_manifest,
+        tree_paths=files,
+        readme_text=readme_text,
+        description=repository.description,
+        topics=list((repository.metadata_json or {}).get("topics") or []),
+    )
+    surface_summary = summarize_surfaces(surfaces)
     security_findings: list[dict[str, Any]] = []
     for source in sources:
         for pattern in SECRET_PATTERNS:
@@ -158,6 +188,7 @@ async def analyze_snapshot(
                 user=(
                     f"Repository: {repository.owner}/{repository.name}\n"
                     f"License: {license_findings.get('spdx')}\n"
+                    f"Detected reuse surfaces: {json.dumps(surface_summary)}\n"
                     f"Files:\n{evidence}"
                 ),
                 schema_hint={"architecture_summary": "string", "capabilities": ["string"]},
@@ -199,6 +230,7 @@ async def analyze_snapshot(
         test_commands=sorted(set(test_commands)),
         security_findings=security_findings,
         license_findings={**license_findings, "status": status.value, "env_vars": env_vars},
+        integration_surfaces=[surface.as_dict() for surface in surfaces],
         confidence=confidence,
     )
     db.add(analysis)
@@ -228,6 +260,7 @@ async def analyze_snapshot(
             "analysis_id": analysis.id,
             "languages": languages,
             "license": spdx,
+            "best_surface": (surface_summary.get("best") or {}).get("kind"),
         },
     )
     log.info("repository_analyzed", repository=repository.canonical_url, files=len(sources))

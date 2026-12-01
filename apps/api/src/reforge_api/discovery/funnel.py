@@ -36,6 +36,20 @@ from reforge_api.compatibility.chassis import (
     detect_chassis_conflicts,
     manifest_packages,
 )
+from reforge_api.discovery.strategies import (
+    framework_hint,
+    generate_search_strategies,
+    search_fields_for,
+    search_topics_for,
+    strategy_intents,
+)
+from reforge_api.discovery.surfaces import (
+    IntegrationChoice,
+    IntegrationSurface,
+    choose_integration,
+    declared_strategy_satisfied,
+    detect_surfaces,
+)
 from reforge_api.domain.models import Repository
 from reforge_api.providers.github import (
     RepositoryMetadata,
@@ -83,6 +97,7 @@ class FunnelBudget:
     used_targeted_inspections: int = 0
     used_clones: int = 0
     exhausted: bool = False
+    query_intents: dict[str, int] = field(default_factory=dict)
     notes: list[str] = field(default_factory=list)
 
     @property
@@ -109,13 +124,21 @@ class FunnelCandidate:
     chassis_conflicts: list[dict[str, Any]] = field(default_factory=list)
     clone_approved: bool = False
     score: dict[str, Any] = field(default_factory=dict)
+    readme_excerpt: str = ""
+    surfaces: list[IntegrationSurface] = field(default_factory=list)
+    integration: IntegrationChoice | None = None
+
+
+SurfaceScorer = Callable[
+    [RepositoryMetadata, dict[str, Any], list[str], FunnelCandidate], dict[str, Any]
+]
 
 
 @dataclass
 class FunnelOutcome:
     module_id: str
     candidates: list[FunnelCandidate] = field(default_factory=list)
-    tier_counts: dict[str, int] = field(default_factory=dict)
+    tier_counts: dict[str, Any] = field(default_factory=dict)
     finalists: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
 
@@ -139,6 +162,10 @@ class FunnelOutcome:
                     "chassis_alignment": candidate.chassis_alignment,
                     "reasons": candidate.reasons,
                     "files_inspected": candidate.files_inspected,
+                    "surfaces": [surface.as_dict() for surface in candidate.surfaces],
+                    "integration": (
+                        candidate.integration.as_dict() if candidate.integration else None
+                    ),
                 }
                 for candidate in self.candidates
             ],
@@ -277,6 +304,7 @@ async def _inspect_manifest(
         candidate.files_inspected.append("package.json")
         if readme_text:
             candidate.files_inspected.append("README.md")
+            candidate.readme_excerpt = readme_text[:8000]
             candidate.injection_findings = [
                 finding.as_dict() for finding in scan_untrusted_text(readme_text, path="README.md")
             ]
@@ -317,6 +345,23 @@ async def _inspect_manifest(
             candidate.reasons.append(
                 f"package lifecycle scripts disabled during fetch: {', '.join(risky)}"
             )
+
+    # Classify how this repository can actually be reused (Part 1 priority).
+    candidate.surfaces = detect_surfaces(
+        package_json=candidate.package_json,
+        tree_paths=candidate.tree_paths,
+        readme_text=candidate.readme_excerpt,
+        description=candidate.metadata.description,
+        topics=candidate.metadata.topics,
+    )
+    candidate.integration = choose_integration(candidate.surfaces, composition_strategy)
+    satisfied, requirement_reason = declared_strategy_satisfied(
+        composition_strategy, candidate.surfaces
+    )
+    if not satisfied:
+        candidate.passed = False
+        candidate.reasons.append(requirement_reason)
+        return
 
 
 async def _inspect_entrypoints(
@@ -362,6 +407,7 @@ async def run_funnel(
     db: AsyncSession | None = None,
     project_id: str | None = None,
     scorer: Callable[[RepositoryMetadata, dict[str, Any], list[str]], dict[str, Any]] | None = None,
+    surface_scorer: SurfaceScorer | None = None,
     cached: list[RepositoryMetadata] | None = None,
     user_repositories: list[str] | None = None,
 ) -> FunnelOutcome:
@@ -423,29 +469,45 @@ async def run_funnel(
                 candidates.append(failed_cand)
                 by_url[key] = failed_cand
 
-    # Tier 1: provider search metadata.
-    from reforge_api.agents.discovery import build_queries
-
+    # Tier 1: provider search metadata through multiple independent intents.
     seen_urls = {candidate.metadata.canonical_url.rstrip("/").lower() for candidate in candidates}
     search_results: list[RepositoryMetadata] = []
-    for query_text in build_queries(module, budget.max_queries):
+    strategies = generate_search_strategies(
+        module,
+        language=budget.language,
+        framework=framework_hint(chassis),
+        max_strategies=budget.max_queries,
+    )
+    outcome.tier_counts["search_intents"] = len(strategy_intents(strategies))
+    topic_hints = search_topics_for(module)
+    for strategy in strategies:
         if budget.used_queries >= budget.max_queries:
             budget.notes.append("query budget reached")
             break
         budget.used_queries += 1
+        budget.query_intents[strategy.intent.value] = (
+            budget.query_intents.get(strategy.intent.value, 0) + 1
+        )
         try:
             results = await provider.search_repositories(
                 RepositorySearchQuery(
-                    query=query_text,
+                    query=strategy.query,
                     language=budget.language or None,
                     per_page=min(budget.max_candidates, 20),
+                    in_fields=search_fields_for(strategy.intent),
+                    topics=topic_hints,
                 ),
                 db=db,
                 project_id=project_id,
             )
         except Exception as exc:
-            budget.notes.append(f"query failed: {query_text}")
-            log.warning("discovery_query_failed", query=query_text, error=str(exc))
+            budget.notes.append(f"{strategy.intent.value} query failed: {strategy.query}")
+            log.warning(
+                "discovery_query_failed",
+                query=strategy.query,
+                intent=strategy.intent.value,
+                error=str(exc),
+            )
             continue
         search_results.extend(results)
         if len(search_results) >= budget.max_candidates:
@@ -503,10 +565,18 @@ async def run_funnel(
     # Score all Tier 2 inspected candidates (including rejected ones for transparent reporting).
     module_terms = _terms(module)
     for candidate in tier2_batch:
-        if scorer is not None:
+        if surface_scorer is not None:
+            candidate.score = surface_scorer(
+                candidate.metadata, module, candidate.packages, candidate
+            )
+        elif scorer is not None:
             candidate.score = scorer(candidate.metadata, module, candidate.packages)
         else:
             candidate.score = {"total": 0.0, "chassis_alignment": candidate.chassis_alignment}
+        if candidate.passed and candidate.integration and not candidate.integration.uses_reuse:
+            candidate.reasons.append(
+                "no reusable integration surface (API, package, SDK, service or source) detected"
+            )
 
         # For user-supplied repositories that passed technical/chassis checks, verify
         # whether they actually contain usable domain/module overlap.
@@ -536,6 +606,7 @@ async def run_funnel(
         key=lambda c: (
             float(c.score.get("total", 0.0)) + (0.08 if c.user_supplied else 0.0),
             1 if c.user_supplied else 0,
+            1 if (c.integration and c.integration.uses_reuse) else 0,
         ),
         reverse=True,
     )
@@ -573,9 +644,12 @@ async def run_funnel(
     outcome.tier_counts[TIER_NAMES[4]] = len(outcome.finalists)
 
     outcome.candidates = candidates
+    outcome.tier_counts["query_intents"] = dict(budget.query_intents)
     outcome.notes.extend(budget.notes)
+    intent_summary = ",".join(sorted(budget.query_intents)) or "none"
     outcome.notes.append(
-        f"queries={budget.used_queries} api_inspections={budget.used_api_inspections} "
+        f"queries={budget.used_queries} intents={intent_summary} "
+        f"api_inspections={budget.used_api_inspections} "
         f"targeted={budget.used_targeted_inspections} clones={budget.used_clones}"
     )
     return outcome

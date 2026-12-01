@@ -11,7 +11,15 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from reforge_api.compatibility.chassis import chassis_alignment_score
-from reforge_api.discovery.funnel import FunnelBudget, run_funnel
+from reforge_api.discovery.funnel import FunnelBudget, FunnelCandidate, run_funnel
+from reforge_api.discovery.strategies import generate_search_strategies
+from reforge_api.discovery.surfaces import (
+    PRIORITY_LABELS,
+    IntegrationSurface,
+    choose_integration,
+    composition_fit,
+    surface_score,
+)
 from reforge_api.domain.enums import CandidateDecision
 from reforge_api.domain.models import CandidateEvaluation, Project, Repository
 from reforge_api.providers.github import RepositoryMetadata, RepositoryProvider
@@ -21,23 +29,16 @@ from reforge_api.shared.time import utcnow
 
 log = get_logger(__name__)
 
-QUERY_TEMPLATES = (
-    "{name}",
-    "{name} library",
-    "{name} module typescript",
-    "{responsibility}",
-    "open source {name} implementation",
-    "{name} server",
-)
-
 WEIGHTS: dict[str, float] = {
-    "functional_fit": 0.25,
-    "technical_fit": 0.15,
-    "chassis_alignment": 0.13,
-    "maintenance_score": 0.14,
-    "security_score": 0.11,
-    "license_status": 0.12,
-    "integration_effort": 0.10,
+    "functional_fit": 0.22,
+    "technical_fit": 0.12,
+    "chassis_alignment": 0.11,
+    "maintenance_score": 0.12,
+    "security_score": 0.09,
+    "license_status": 0.11,
+    "integration_effort": 0.08,
+    "reuse_surface": 0.09,
+    "composition_fit": 0.06,
 }
 
 
@@ -74,18 +75,23 @@ class DiscoveryBudget:
             self.notes.append("candidate budget reached")
 
 
-def build_queries(module: dict[str, Any], max_queries: int) -> list[str]:
-    responsibilities = module.get("responsibilities") or []
-    responsibility = str(responsibilities[0]) if responsibilities else str(module.get("purpose") or "")
-    queries: list[str] = []
-    for template in QUERY_TEMPLATES:
-        if len(queries) >= max_queries:
-            break
-        query = template.format(name=str(module.get("name", "")).strip(), responsibility=responsibility)
-        query = " ".join(query.split())
-        if query and query.lower() not in {existing.lower() for existing in queries}:
-            queries.append(query)
-    return queries[:max_queries]
+def build_queries(
+    module: dict[str, Any],
+    max_queries: int,
+    *,
+    language: str | None = "typescript",
+    framework: str | None = None,
+) -> list[str]:
+    """Backwards-compatible query list backed by the multi-intent strategies."""
+    return [
+        strategy.query
+        for strategy in generate_search_strategies(
+            module,
+            language=language,
+            framework=framework,
+            max_strategies=max_queries,
+        )
+    ]
 
 
 def dedupe(candidates: list[RepositoryMetadata]) -> list[RepositoryMetadata]:
@@ -166,8 +172,14 @@ def score_candidate(
     language: str | None = None,
     packages: list[str] | None = None,
     chassis: Any = None,
+    surfaces: list[IntegrationSurface] | None = None,
 ) -> dict[str, Any]:
-    """Stage B relevance ranking with inspectable evidence."""
+    """Stage B relevance ranking with inspectable evidence.
+
+    ``surfaces`` carries the reuse surfaces classified during manifest
+    inspection. Without it (metadata-only scoring) the two composition
+    components stay neutral so relative ranking is unchanged.
+    """
     module_terms = {
         token
         for token in (
@@ -208,6 +220,18 @@ def score_candidate(
     security = 0.7 if candidate.archived else 0.9
     security_component = 0.85
 
+    declared_strategy = str(
+        module.get("composition_strategy") or module.get("compositionStrategy") or "extract"
+    )
+    if surfaces is None:
+        reuse_component = 0.5
+        composition_component = 0.5
+        integration = None
+    else:
+        reuse_component = surface_score(surfaces)
+        integration = choose_integration(surfaces, declared_strategy)
+        composition_component = composition_fit(declared_strategy, integration)
+
     components = {
         "functional_fit": round(functional_fit, 4),
         "technical_fit": round(technical_fit, 4),
@@ -216,6 +240,8 @@ def score_candidate(
         "security_score": round(min(security, security_component), 4),
         "license_status": round(license_component, 4),
         "integration_effort": round(integration_effort, 4),
+        "reuse_surface": round(reuse_component, 4),
+        "composition_fit": round(composition_component, 4),
     }
     total = round(sum(components[key] * weight for key, weight in WEIGHTS.items()), 4)
     return {
@@ -233,6 +259,9 @@ def score_candidate(
             "fork": candidate.fork,
             "language": candidate.language,
             "url": candidate.canonical_url,
+            "declared_strategy": declared_strategy,
+            "integration_surfaces": [surface.as_dict() for surface in (surfaces or [])],
+            "recommended_integration": integration.as_dict() if integration else None,
         },
     }
 
@@ -249,6 +278,11 @@ def _format_why_selected(candidate: Any, module: dict[str, Any], strategy: str) 
         parts.append(f"Matched {module_name} capabilities ({', '.join(matched)})")
     else:
         parts.append(f"Best available {strategy.replace('_', ' ')} candidate for {module_name}")
+    integration = getattr(candidate, "integration", None)
+    if integration is not None and integration.uses_reuse:
+        parts.append(
+            f"reuse via {PRIORITY_LABELS[integration.kind]} (priority {integration.priority})"
+        )
     license_spdx = normalize_spdx(candidate.metadata.license_spdx)
     if license_spdx:
         parts.append(f"{license_spdx} license")
@@ -261,6 +295,9 @@ def _format_why_selected(candidate: Any, module: dict[str, Any], strategy: str) 
 
 
 def _format_planned_usage(candidate: Any, module: dict[str, Any], strategy: str) -> str:
+    integration = getattr(candidate, "integration", None)
+    if integration is not None and integration.uses_reuse:
+        return integration.rationale
     entry_files = [
         path
         for path in (candidate.files_inspected or [])
@@ -326,6 +363,21 @@ class DiscoveryAgent:
             max_candidates=budget.max_candidates_per_module,
             language=budget.language or None,
         )
+        def _score_with_surfaces(
+            candidate: RepositoryMetadata,
+            module_doc: dict[str, Any],
+            packages: list[str],
+            funnel_candidate: FunnelCandidate,
+        ) -> dict[str, Any]:
+            return score_candidate(
+                candidate,
+                module_doc,
+                language=budget.language,
+                packages=packages,
+                chassis=chassis,
+                surfaces=funnel_candidate.surfaces,
+            )
+
         outcome = await run_funnel(
             provider=self.provider,
             module=module,
@@ -336,13 +388,7 @@ class DiscoveryAgent:
             db=db,
             project_id=project.id,
             user_repositories=user_repositories,
-            scorer=lambda candidate, module_doc, packages: score_candidate(
-                candidate,
-                module_doc,
-                language=budget.language,
-                packages=packages,
-                chassis=chassis,
-            ),
+            surface_scorer=_score_with_surfaces,
         )
         budget.used_queries = funnel_budget.used_queries
         budget.used_api_inspections = funnel_budget.used_api_inspections
@@ -390,6 +436,16 @@ class DiscoveryAgent:
                 "files_inspected": candidate.files_inspected,
                 "entry_files": entry_files,
                 "composition_strategy": strategy,
+                "declared_strategy": strategy,
+                "recommended_strategy": (
+                    candidate.integration.strategy if candidate.integration else None
+                ),
+                "integration_surfaces": [
+                    surface.as_dict() for surface in candidate.surfaces
+                ],
+                "recommended_integration": (
+                    candidate.integration.as_dict() if candidate.integration else None
+                ),
                 "why_selected": why_selected,
                 "planned_usage": planned_usage,
                 "license_decision": (
@@ -443,6 +499,16 @@ class DiscoveryAgent:
                 "inspection_reasons": candidate.reasons,
                 "files_inspected": candidate.files_inspected,
                 "composition_strategy": strategy,
+                "declared_strategy": strategy,
+                "recommended_strategy": (
+                    candidate.integration.strategy if candidate.integration else None
+                ),
+                "integration_surfaces": [
+                    surface.as_dict() for surface in candidate.surfaces
+                ],
+                "recommended_integration": (
+                    candidate.integration.as_dict() if candidate.integration else None
+                ),
                 "rejection_reason": rejection_reason,
                 "license_decision": (
                     candidate.license_decision.as_dict() if candidate.license_decision else None
@@ -525,10 +591,16 @@ def selection_output(evaluations: list[CandidateEvaluation]) -> dict[str, Any]:
         }
     ordered = sorted(usable, key=lambda item: item.rank)
     best = ordered[0]
+    evidence = best.evidence or {}
+    integration = evidence.get("recommended_integration") or {}
     return {
         "recommended": best.repository_id,
         "alternatives": [item.repository_id for item in ordered[1:]],
         "confidence": float(best.scores.get("total", 0.0)),
         "requires_approval": best.scores.get("license_status", 0) < 1.0,
         "reason": best.decision_reason,
+        "declared_strategy": evidence.get("declared_strategy"),
+        "recommended_strategy": evidence.get("recommended_strategy"),
+        "composition_priority": integration.get("priority"),
+        "integration": integration or None,
     }

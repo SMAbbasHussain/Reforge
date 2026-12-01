@@ -1,0 +1,970 @@
+/* Midnight Coven refinement layer.
+   Imported last so it deepens the approved system without changing behavior.
+   Every rule stays inside the Coven workspace. */
+
+.coven-workspace {
+  --coven-bg-deep: #120f17;
+  --coven-accent-strong: #ffc9a4;
+  --coven-accent-soft: rgba(255, 176, 124, 0.14);
+  --coven-violet-soft: rgba(163, 124, 214, 0.12);
+  --coven-hairline: rgba(240, 232, 220, 0.08);
+  --coven-card-shadow: 0 26px 60px -38px #000;
+  position: relative;
+  isolation: isolate;
+  background:
+    radial-gradient(
+      1100px 620px at 82% -10%,
+      rgba(255, 176, 124, 0.1),
+      transparent 62%
+    ),
+    radial-gradient(
+      900px 620px at 4% 16%,
+      rgba(163, 124, 214, 0.1),
+      transparent 58%
+    ),
+    linear-gradient(180deg, #1a1521 0%, #17131d 36%, #141019 100%);
+  background-attachment: fixed;
+  font-feature-settings:
+    "liga" 1,
+    "kern" 1;
+}
+
+.coven-workspace::before {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  content: "";
+  opacity: 0.22;
+  background-image:
+    linear-gradient(var(--coven-hairline) 1px, transparent 1px),
+    linear-gradient(90deg, var(--coven-hairline) 1px, transparent 1px);
+  background-size: 96px 96px;
+  mask-image: radial-gradient(
+    120% 90% at 50% 0%,
+    #000 0%,
+    transparent 72%
+  );
+}
+
+/* ——— Header ——— */
+.coven-workspace .coven-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  border-bottom-color: rgba(240, 232, 220, 0.07);
+  background: rgba(18, 15, 23, 0.82);
+  -webkit-backdrop-filter: blur(18px) saturate(130%);
+  backdrop-filter: blur(18px) saturate(130%);
+}
+
+.coven-workspace .coven-logo-mark {
+  border-color: rgba(255, 201, 164, 0.34);
+  background:
+    radial-gradient(circle at 30% 20%, rgba(255, 201, 164, 0.24), transparent 60%),
+    #2c211e;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 6px 22px -12px rgba(255, 176, 124, 0.7);
+}
+
+.coven-workspace .coven-navigation .is-current::after {
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--coven-accent), #ffd7b8);
+  box-shadow: 0 0 14px rgba(255, 176, 124, 0.45);
+}
+
+.coven-workspace .coven-popover {
+  border-color: rgba(255, 201, 164, 0.22);
+  background: linear-gradient(180deg, #2a2231, #211b28);
+  box-shadow:
+    0 24px 70px -20px #000,
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+/* ——— Main stage and hero ——— */
+.coven-workspace .coven-main {
+  padding-top: 46px;
+}
+
+.coven-workspace .coven-hero {
+  position: relative;
+  overflow: hidden;
+  padding: 42px 42px 38px;
+  margin-bottom: 44px;
+  border: 1px solid rgba(255, 201, 164, 0.16);
+  border-radius: 22px;
+  background:
+    radial-gradient(
+      120% 170% at 92% -24%,
+      rgba(255, 176, 124, 0.2),
+      transparent 55%
+    ),
+    radial-gradient(
+      90% 130% at -6% 112%,
+      rgba(163, 124, 214, 0.2),
+      transparent 62%
+    ),
+    linear-gradient(158deg, #27202f 0%, #1f1926 56%, #1a1521 100%);
+  box-shadow:
+    0 48px 90px -62px #000,
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.coven-workspace .coven-hero::before {
+  position: absolute;
+  top: -92px;
+  right: -58px;
+  width: 300px;
+  height: 300px;
+  border: 1px solid rgba(255, 201, 164, 0.18);
+  border-radius: 50%;
+  content: "";
+}
+
+.coven-workspace .coven-hero::after {
+  position: absolute;
+  top: -40px;
+  right: -18px;
+  width: 190px;
+  height: 190px;
+  border: 1px solid rgba(255, 201, 164, 0.1);
+  border-radius: 50%;
+  content: "";
+}
+
+.coven-workspace .coven-hero > * {
+  position: relative;
+  z-index: 1;
+}
+
+.coven-workspace .coven-greeting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  font-size: 10px;
+  font-weight: 650;
+  color: #cbbcd3;
+}
+
+.coven-workspace .coven-greeting-icon {
+  color: var(--coven-accent);
+  flex-shrink: 0;
+}
+
+.coven-workspace .coven-greeting > span {
+  margin: 0 2px;
+  color: var(--coven-accent);
+}
+
+.coven-workspace .coven-hero h1 {
+  margin-bottom: 22px;
+  letter-spacing: -1.9px;
+  text-wrap: balance;
+  text-shadow: 0 2px 40px rgba(0, 0, 0, 0.28);
+}
+
+.coven-workspace .coven-hero h1 em {
+  text-shadow: 0 0 34px rgba(255, 176, 124, 0.24);
+}
+
+.coven-workspace .coven-hero-description {
+  max-width: 48ch;
+  color: #c7bbcf;
+}
+
+.coven-workspace .coven-footnote {
+  color: #b7aac0;
+}
+
+.coven-workspace .coven-footnote svg {
+  color: var(--coven-accent);
+}
+
+/* ——— Controls ——— */
+.coven-workspace .coven-button {
+  border-color: #ffd0ad;
+  background: linear-gradient(180deg, #ffc9a4 0%, #ffad72 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    0 12px 28px -14px rgba(255, 176, 124, 0.7);
+  transition:
+    background 0.16s,
+    box-shadow 0.16s,
+    transform 0.16s;
+}
+
+.coven-workspace .coven-button:hover:not(:disabled) {
+  background: linear-gradient(180deg, #ffd6b7 0%, #ffbc8b 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 16px 32px -14px rgba(255, 176, 124, 0.78);
+}
+
+.coven-workspace .coven-icon-button {
+  border-color: rgba(240, 232, 220, 0.12);
+  background: rgba(33, 27, 40, 0.5);
+}
+
+.coven-workspace .coven-icon-button:hover {
+  border-color: rgba(255, 201, 164, 0.5);
+  background: rgba(48, 38, 54, 0.7);
+}
+
+.coven-workspace .coven-text-button {
+  text-underline-offset: 5px;
+}
+
+.coven-workspace .coven-search {
+  border-color: rgba(240, 232, 220, 0.11);
+  background: rgba(16, 13, 21, 0.7);
+  transition:
+    border-color 0.16s,
+    box-shadow 0.16s;
+}
+
+.coven-workspace .coven-search:focus-within {
+  border-color: rgba(255, 176, 124, 0.7);
+  box-shadow: 0 0 0 3px rgba(255, 176, 124, 0.12);
+}
+
+.coven-workspace .coven-filter-tabs {
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid rgba(240, 232, 220, 0.07);
+  border-radius: 9px;
+  background: rgba(16, 13, 21, 0.5);
+}
+
+.coven-workspace .coven-filter-tabs button {
+  border-radius: 6px;
+}
+
+.coven-workspace .coven-filter-tabs button[aria-pressed="true"] {
+  border-color: rgba(255, 176, 124, 0.3);
+  background: rgba(255, 176, 124, 0.12);
+}
+
+.coven-workspace .coven-view-switch {
+  border-color: rgba(240, 232, 220, 0.1);
+  background: rgba(16, 13, 21, 0.5);
+}
+
+.coven-workspace .coven-view-switch button[aria-pressed="true"] {
+  background: rgba(255, 176, 124, 0.14);
+  color: var(--coven-accent);
+}
+
+/* ——— Project collection ——— */
+.coven-workspace .coven-section-heading h2 {
+  font-size: 24px;
+  letter-spacing: -0.6px;
+}
+
+.coven-workspace .coven-count {
+  background: rgba(255, 176, 124, 0.12);
+  color: var(--coven-accent);
+  border: 1px solid rgba(255, 176, 124, 0.2);
+}
+
+.coven-workspace .coven-project-card {
+  border-color: rgba(240, 232, 220, 0.09);
+  border-radius: 16px;
+  background: linear-gradient(180deg, #251e2d 0%, #1f1926 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035);
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s,
+    transform 0.2s;
+}
+
+.coven-workspace .coven-project-card:hover {
+  border-color: rgba(255, 176, 124, 0.5);
+  box-shadow:
+    0 30px 60px -34px #000,
+    0 0 0 1px rgba(255, 176, 124, 0.14);
+  transform: translateY(-4px);
+}
+
+.coven-workspace .coven-project-cover {
+  height: 116px;
+  border-bottom-color: rgba(240, 232, 220, 0.08);
+  background:
+    radial-gradient(
+      130% 150% at 18% 8%,
+      rgba(255, 255, 255, 0.2),
+      transparent 46%
+    ),
+    radial-gradient(
+      110% 130% at 84% 116%,
+      rgba(0, 0, 0, 0.42),
+      transparent 62%
+    ),
+    linear-gradient(135deg, #3b2a4b 0%, #2a2038 100%);
+  color: #e0b7f5;
+}
+
+.coven-workspace .cover-sage .coven-project-cover {
+  background:
+    radial-gradient(
+      130% 150% at 18% 8%,
+      rgba(255, 255, 255, 0.16),
+      transparent 46%
+    ),
+    radial-gradient(
+      110% 130% at 84% 116%,
+      rgba(0, 0, 0, 0.4),
+      transparent 62%
+    ),
+    linear-gradient(135deg, #28453a 0%, #1c3028 100%);
+  color: #b4dcc0;
+}
+
+.coven-workspace .cover-ember .coven-project-cover {
+  background:
+    radial-gradient(
+      130% 150% at 18% 8%,
+      rgba(255, 255, 255, 0.18),
+      transparent 46%
+    ),
+    radial-gradient(
+      110% 130% at 84% 116%,
+      rgba(0, 0, 0, 0.4),
+      transparent 62%
+    ),
+    linear-gradient(135deg, #4b362d 0%, #33241f 100%);
+  color: #f2c3a1;
+}
+
+.coven-workspace .coven-project-cover::before {
+  position: absolute;
+  inset: 0;
+  content: "";
+  opacity: 0.4;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.09) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.09) 1px, transparent 1px);
+  background-size: 34px 34px;
+  mask-image: radial-gradient(120% 120% at 20% 0%, #000, transparent 72%);
+}
+
+.coven-workspace .coven-project-cover::after {
+  position: absolute;
+  top: -66px;
+  right: -34px;
+  width: 190px;
+  height: 190px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 50%;
+  content: "";
+}
+
+.coven-workspace .coven-project-cover > svg {
+  width: 40px;
+  height: 40px;
+  filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.35));
+}
+
+.coven-workspace .coven-project-content {
+  padding: 20px 19px 16px;
+}
+
+.coven-workspace .coven-project-title h3 {
+  font-size: 16px;
+  letter-spacing: -0.2px;
+}
+
+.coven-workspace .coven-project-content > p {
+  color: #b9adc2;
+  line-height: 1.7;
+}
+
+.coven-workspace .coven-status {
+  border-radius: 999px;
+  padding: 4px 9px;
+  letter-spacing: 0.02em;
+}
+
+.coven-workspace .coven-project-footer {
+  border-top-color: rgba(240, 232, 220, 0.07);
+}
+
+.coven-workspace .coven-project-footer > span {
+  font-weight: 650;
+}
+
+.coven-workspace .coven-activity-dot {
+  box-shadow: 0 0 0 3px rgba(240, 232, 220, 0.05);
+}
+
+.coven-workspace .coven-workspace-aside {
+  border-left-color: rgba(240, 232, 220, 0.07);
+}
+
+.coven-workspace .coven-workflow {
+  border-color: rgba(255, 176, 124, 0.16);
+  border-radius: 14px;
+  background:
+    radial-gradient(
+      120% 100% at 100% 0%,
+      rgba(255, 176, 124, 0.1),
+      transparent 58%
+    ),
+    #251e29;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.coven-workspace .coven-workflow li > span {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  margin-top: 0;
+  border: 1px solid rgba(255, 176, 124, 0.28);
+  border-radius: 50%;
+  color: var(--coven-accent);
+  background: rgba(255, 176, 124, 0.08);
+  font-size: 9px;
+}
+
+/* ——— Creation panel ——— */
+.coven-workspace .coven-create {
+  border-color: rgba(255, 176, 124, 0.3);
+  border-radius: 16px;
+  background:
+    radial-gradient(
+      100% 150% at 100% 0%,
+      rgba(255, 176, 124, 0.08),
+      transparent 55%
+    ),
+    linear-gradient(180deg, #28212f, #211b28);
+  box-shadow:
+    0 36px 80px -48px #000,
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.coven-workspace .coven-form-fields input,
+.coven-workspace .coven-form-fields textarea {
+  border-color: rgba(240, 232, 220, 0.16);
+  background: rgba(16, 13, 21, 0.75);
+  transition:
+    border-color 0.16s,
+    box-shadow 0.16s;
+}
+
+.coven-workspace .coven-form-fields input:focus,
+.coven-workspace .coven-form-fields textarea:focus {
+  border-color: var(--coven-accent);
+  box-shadow: 0 0 0 3px rgba(255, 176, 124, 0.12);
+}
+
+/* ——— Planning ——— */
+.coven-workspace .coven-project-context {
+  color: #b7aac0;
+}
+
+.coven-workspace .coven-planning-steps {
+  margin-top: 20px;
+  padding: 11px 16px;
+  border: 1px solid rgba(240, 232, 220, 0.08);
+  border-radius: 14px;
+  background: rgba(25, 20, 31, 0.62);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+}
+
+.coven-workspace .coven-planning-steps a > span,
+.coven-workspace .coven-planning-steps li > span > span {
+  border-color: rgba(240, 232, 220, 0.18);
+  background: rgba(40, 33, 47, 0.7);
+  transition:
+    border-color 0.16s,
+    background 0.16s,
+    color 0.16s;
+}
+
+.coven-workspace .coven-planning-steps .is-current a > span {
+  border-color: rgba(255, 176, 124, 0.6);
+  background: rgba(255, 176, 124, 0.14);
+  box-shadow: 0 0 0 3px rgba(255, 176, 124, 0.08);
+}
+
+.coven-workspace .coven-planning-steps .is-done a > span {
+  border-color: rgba(165, 212, 177, 0.45);
+  background: rgba(35, 55, 43, 0.9);
+}
+
+.coven-workspace .coven-planning-title h1 {
+  letter-spacing: -1px;
+}
+
+.coven-workspace .coven-planning-panel,
+.coven-workspace .coven-build-evidence-panel,
+.coven-workspace .coven-customize,
+.coven-workspace .coven-report-panel {
+  border-color: rgba(240, 232, 220, 0.09);
+  border-radius: 16px;
+  background: linear-gradient(180deg, #28212f 0%, #211b28 100%);
+  box-shadow:
+    0 30px 70px -52px #000,
+    inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.coven-workspace .coven-panel-heading h2 {
+  font-size: 21px;
+}
+
+.coven-workspace .coven-field-label {
+  font-size: 12.5px;
+}
+
+.coven-workspace .coven-idea-input,
+.coven-workspace .coven-json-editor textarea,
+.coven-workspace .coven-approval-panel textarea,
+.coven-workspace .coven-approval-history input {
+  border-color: rgba(240, 232, 220, 0.16);
+  background: rgba(16, 13, 21, 0.72);
+  border-radius: 10px;
+  transition:
+    border-color 0.16s,
+    box-shadow 0.16s;
+}
+
+.coven-workspace .coven-idea-input:focus {
+  border-color: var(--coven-accent);
+  box-shadow: 0 0 0 3px rgba(255, 176, 124, 0.12);
+}
+
+.coven-workspace .coven-examples button {
+  border-color: rgba(240, 232, 220, 0.13);
+  background: rgba(45, 36, 52, 0.85);
+  border-radius: 8px;
+  transition:
+    border-color 0.16s,
+    background 0.16s,
+    color 0.16s;
+}
+
+.coven-workspace .coven-examples button:hover {
+  border-color: rgba(255, 176, 124, 0.55);
+  background: rgba(58, 45, 63, 0.95);
+  color: var(--coven-ink);
+}
+
+.coven-workspace .coven-blueprint-tabs {
+  gap: 4px;
+  padding: 0 20px;
+  border-color: rgba(240, 232, 220, 0.08);
+}
+
+.coven-workspace .coven-blueprint-tabs > button {
+  border-radius: 0;
+}
+
+.coven-workspace .coven-blueprint-tabs > button[aria-selected="true"] {
+  color: var(--coven-accent);
+  border-bottom-color: var(--coven-accent);
+  box-shadow: 0 1px 0 var(--coven-accent);
+}
+
+.coven-workspace .coven-approval-panel {
+  border-color: rgba(255, 176, 124, 0.24);
+  border-radius: 16px;
+  background:
+    radial-gradient(
+      120% 90% at 100% 0%,
+      rgba(255, 176, 124, 0.1),
+      transparent 58%
+    ),
+    linear-gradient(180deg, #2a212f, #231c2a);
+  box-shadow:
+    0 34px 70px -50px #000,
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.coven-workspace .coven-approval-symbol {
+  border: 1px solid rgba(255, 176, 124, 0.2);
+  background: rgba(255, 176, 124, 0.1);
+}
+
+.coven-workspace .is-approved .coven-approval-symbol {
+  border-color: rgba(165, 212, 177, 0.28);
+  background: rgba(35, 55, 43, 0.9);
+}
+
+.coven-workspace .coven-requirement-list > li,
+.coven-workspace .coven-module-list article {
+  border-bottom-color: rgba(240, 232, 220, 0.07);
+}
+
+.coven-workspace .coven-module-symbol {
+  border: 1px solid rgba(210, 166, 234, 0.16);
+  background: linear-gradient(180deg, #382546, #2c1e38);
+}
+
+.coven-workspace .coven-secondary-button {
+  border-color: rgba(240, 232, 220, 0.16);
+  background: rgba(40, 33, 47, 0.9);
+}
+
+.coven-workspace .coven-secondary-button:hover {
+  border-color: rgba(255, 176, 124, 0.55);
+  background: rgba(49, 40, 57, 0.95);
+}
+
+/* ——— Build ——— */
+.coven-workspace .coven-build-title h1 {
+  letter-spacing: -0.6px;
+  text-wrap: balance;
+}
+
+.coven-workspace .coven-build-selector select {
+  border-color: rgba(240, 232, 220, 0.16);
+  border-radius: 9px;
+  background: rgba(33, 27, 40, 0.95);
+}
+
+.coven-workspace .coven-build-summary {
+  border-color: rgba(255, 176, 124, 0.2);
+  border-radius: 18px;
+  background:
+    radial-gradient(
+      110% 140% at 100% 0%,
+      rgba(255, 176, 124, 0.09),
+      transparent 55%
+    ),
+    linear-gradient(180deg, #2a222f, #221c29);
+  box-shadow:
+    0 38px 80px -58px #000,
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.coven-workspace .coven-build-summary.is-complete {
+  border-color: rgba(165, 212, 177, 0.28);
+}
+
+.coven-workspace .coven-build-summary.has-failure {
+  border-color: rgba(255, 181, 178, 0.3);
+}
+
+.coven-workspace .coven-build-progress {
+  background: rgba(16, 13, 21, 0.7);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+
+.coven-workspace .coven-build-progress > div {
+  background: linear-gradient(90deg, #ff9c61, #ffc9a4);
+  box-shadow: 0 0 16px rgba(255, 176, 124, 0.4);
+}
+
+.coven-workspace .coven-build-stage {
+  border-bottom-color: rgba(240, 232, 220, 0.07);
+}
+
+.coven-workspace .coven-build-stage summary:hover {
+  background: rgba(40, 33, 47, 0.65);
+}
+
+.coven-workspace .coven-stage-index {
+  color: #cbbcd3;
+}
+
+.coven-workspace .coven-build-evidence-panel > h2 {
+  font-size: 16px;
+}
+
+.coven-workspace .coven-validation-list li {
+  border-bottom-color: rgba(240, 232, 220, 0.07);
+}
+
+/* ——— Explorer ——— */
+.coven-workspace .coven-explorer-title h1 {
+  letter-spacing: -0.6px;
+  text-wrap: balance;
+}
+
+.coven-workspace .coven-explorer-tabs {
+  gap: 24px;
+  border-bottom-color: rgba(240, 232, 220, 0.1);
+}
+
+.coven-workspace .coven-explorer-tab-mark {
+  background: linear-gradient(90deg, var(--coven-accent), #ffd7b8);
+  box-shadow: 0 0 14px rgba(255, 176, 124, 0.4);
+}
+
+.coven-workspace .coven-preview-window,
+.coven-workspace .coven-source-layout {
+  border-color: rgba(240, 232, 220, 0.11);
+  border-radius: 14px;
+  box-shadow: 0 34px 80px -56px #000;
+}
+
+.coven-workspace .coven-preview-toolbar {
+  background: linear-gradient(180deg, #28212f, #211b28);
+  border-bottom-color: rgba(240, 232, 220, 0.08);
+}
+
+.coven-workspace .coven-customize {
+  overflow: hidden;
+}
+
+.coven-workspace .coven-source-files {
+  border-right-color: rgba(240, 232, 220, 0.08);
+  background: linear-gradient(180deg, #251e2d, #1f1926);
+}
+
+.coven-workspace .coven-tree-row:hover {
+  background: rgba(255, 176, 124, 0.06);
+}
+
+.coven-workspace .coven-tree-file-row.is-active {
+  background: rgba(255, 176, 124, 0.12);
+  box-shadow: inset 2px 0 0 var(--coven-accent);
+}
+
+/* ——— Public entry ——— */
+.coven-workspace.coven-auth {
+  background:
+    radial-gradient(
+      900px 620px at 78% 8%,
+      rgba(255, 176, 124, 0.12),
+      transparent 60%
+    ),
+    radial-gradient(
+      800px 700px at 12% 40%,
+      rgba(163, 124, 214, 0.12),
+      transparent 60%
+    ),
+    linear-gradient(180deg, #191420, #141019 60%, #120f17);
+}
+
+.coven-workspace .coven-public-header {
+  border-bottom: 1px solid rgba(240, 232, 220, 0.06);
+}
+
+.coven-workspace .coven-auth-story h2 {
+  letter-spacing: -0.03em;
+}
+
+.coven-workspace .coven-auth-story > p {
+  color: #bdb0c6;
+}
+
+.coven-workspace .coven-auth-form-panel {
+  border-color: rgba(255, 176, 124, 0.2);
+  border-radius: 18px;
+  background:
+    radial-gradient(
+      110% 100% at 100% 0%,
+      rgba(255, 176, 124, 0.08),
+      transparent 58%
+    ),
+    linear-gradient(180deg, #29212f, #211b28);
+  box-shadow:
+    0 44px 90px -56px #000,
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.coven-workspace .coven-auth-field input {
+  border-color: rgba(240, 232, 220, 0.16);
+  background: rgba(16, 13, 21, 0.75);
+  border-radius: 9px;
+  transition:
+    border-color 0.16s,
+    box-shadow 0.16s;
+}
+
+.coven-workspace .coven-auth-field input:focus {
+  border-color: rgba(255, 176, 124, 0.8);
+  box-shadow: 0 0 0 3px rgba(255, 176, 124, 0.12);
+}
+
+.coven-workspace .coven-auth-submit {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    0 14px 30px -16px rgba(255, 176, 124, 0.7);
+}
+
+/* ——— Provider keys ——— */
+.coven-workspace .providers-main {
+  padding-top: 44px;
+}
+
+.coven-workspace .providers-hero h1 {
+  font-family: "Cormorant Garamond", serif;
+  font-size: clamp(40px, 4.4vw, 60px);
+  line-height: 1.02;
+  letter-spacing: -1.2px;
+  text-wrap: balance;
+}
+
+.coven-workspace .providers-hero h1 em {
+  font-weight: 600;
+}
+
+.coven-workspace .providers-card {
+  border-color: rgba(240, 232, 220, 0.09);
+  background: linear-gradient(180deg, #28212f 0%, #211b28 100%);
+  box-shadow:
+    0 30px 70px -52px #000,
+    inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.coven-workspace .providers-form select,
+.coven-workspace .providers-form input {
+  border-color: rgba(240, 232, 220, 0.16);
+  background: rgba(16, 13, 21, 0.75);
+}
+
+.coven-workspace .providers-key {
+  border-color: rgba(240, 232, 220, 0.08);
+  background: rgba(26, 21, 32, 0.55);
+}
+
+.coven-workspace .providers-secondary {
+  border-color: rgba(240, 232, 220, 0.15);
+  background: rgba(40, 33, 47, 0.75);
+}
+
+/* ——— States ——— */
+.coven-workspace .coven-skeleton {
+  border-color: rgba(240, 232, 220, 0.07);
+  background: linear-gradient(
+    100deg,
+    #241d2c 22%,
+    #2d2536 42%,
+    #241d2c 62%
+  );
+  background-size: 220% 100%;
+  animation: coven-shimmer 1.6s ease-in-out infinite;
+}
+
+@keyframes coven-shimmer {
+  from {
+    background-position: 120% 0;
+  }
+  to {
+    background-position: -120% 0;
+  }
+}
+
+.coven-workspace .coven-empty {
+  border-color: rgba(240, 232, 220, 0.14);
+  background:
+    radial-gradient(
+      90% 120% at 50% 0%,
+      rgba(255, 176, 124, 0.05),
+      transparent 62%
+    ),
+    rgba(28, 23, 34, 0.7);
+}
+
+.coven-workspace .coven-empty h3 {
+  letter-spacing: -0.3px;
+}
+
+.coven-workspace .coven-status-banner {
+  border-radius: 12px;
+}
+
+.coven-workspace .coven-alert,
+.coven-workspace .coven-planning-notice:not(:empty) {
+  border-radius: 10px;
+}
+
+/* ——— Responsive tuning ——— */
+@media (min-width: 1500px) {
+  .coven-workspace .coven-main {
+    padding-top: 56px;
+  }
+}
+
+@media (max-width: 950px) {
+  .coven-workspace .coven-hero {
+    padding: 34px 30px 30px;
+    border-radius: 18px;
+  }
+
+  .coven-workspace .coven-hero h1 {
+    letter-spacing: -1.4px;
+  }
+}
+
+@media (max-width: 650px) {
+  .coven-workspace .coven-header {
+    position: relative;
+  }
+
+  .coven-workspace .coven-main {
+    padding-top: 24px;
+  }
+
+  .coven-workspace .coven-hero {
+    padding: 26px 22px 26px;
+    margin-bottom: 30px;
+    border-radius: 16px;
+  }
+
+  .coven-workspace .coven-hero::before {
+    top: -70px;
+    right: -70px;
+    width: 200px;
+    height: 200px;
+    opacity: 0.7;
+  }
+
+  .coven-workspace .coven-hero::after {
+    display: none;
+  }
+
+  .coven-workspace .coven-greeting {
+    max-width: 255px;
+    font-size: 9px;
+    letter-spacing: 0.1em;
+    margin-bottom: 20px;
+  }
+
+  .coven-workspace .coven-hero h1 {
+    letter-spacing: -1.2px;
+  }
+
+  .coven-workspace .coven-planning-steps {
+    margin-top: 16px;
+    padding: 10px 12px;
+    border-radius: 12px;
+  }
+
+  .coven-workspace .coven-approval-panel,
+  .coven-workspace .coven-planning-panel {
+    border-radius: 14px;
+  }
+
+  .coven-workspace .coven-project-card {
+    border-radius: 14px;
+  }
+
+  .coven-workspace .coven-auth-form-panel {
+    padding: 26px 20px;
+    border-radius: 16px;
+  }
+
+  .coven-workspace .coven-public-header {
+    padding: 20px 22px;
+    min-height: 78px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .coven-workspace .coven-skeleton {
+    animation: none;
+    background: #241d2c;
+  }
+
+  .coven-workspace .coven-project-card:hover {
+    transform: none;
+  }
+}

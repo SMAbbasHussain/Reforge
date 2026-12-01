@@ -6,7 +6,12 @@ from reforge_api.providers.github import (
     RepositoryProvider,
     get_repository_provider,
 )
-from reforge_api.providers.llm import LLMProvider, get_llm_provider
+from reforge_api.providers.llm import (
+    LLMProvider,
+    get_llm_provider,
+    resolve_llm_for_project,
+    resolve_llm_for_user,
+)
 from reforge_api.providers.storage import ArtifactStore, get_artifact_store
 
 __all__ = [
@@ -18,4 +23,6 @@ __all__ = [
     "get_artifact_store",
     "get_llm_provider",
     "get_repository_provider",
+    "resolve_llm_for_project",
+    "resolve_llm_for_user",
 ]

@@ -151,6 +151,7 @@ class AnalysisOut(_Out):
     capabilities: list[Any]
     dependencies: list[Any]
     license_findings: dict[str, Any]
+    integration_surfaces: list[Any] = Field(default_factory=list)
     confidence: float
     analyzer_version: str
     created_at: datetime
@@ -238,6 +239,11 @@ class DiscoveryResultOut(BaseModel):
     modules: dict[str, Any] = Field(default_factory=dict)
     selection: dict[str, Any] = Field(default_factory=dict)
     budgets: dict[str, Any] = Field(default_factory=dict)
+    reuse_plans: dict[str, Any] = Field(default_factory=dict)
+    reuse_changes: list[dict[str, Any]] = Field(default_factory=list)
+    blueprint_version_id: str | None = None
+    blueprint_version: int | None = None
+    requires_approval: bool = False
 
 
 class BuildRetryRequest(BaseModel):
@@ -253,3 +259,57 @@ class EmulatorLaunchRequest(BaseModel):
 class PreviewChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
     history: list[dict[str, str]] = Field(default_factory=list)
+
+
+class ProviderCredentialCreate(BaseModel):
+    provider: str = Field(min_length=2, max_length=40)
+    api_key: str = Field(min_length=8, max_length=500)
+    label: str = Field(default="", max_length=120)
+    base_url: str | None = Field(default=None, max_length=500)
+    project_id: str | None = Field(default=None, max_length=64)
+    models: dict[str, str] = Field(default_factory=dict)
+    enabled: bool = True
+
+
+class ProviderCredentialOut(BaseModel):
+    id: str
+    provider: str
+    label: str
+    scope: str
+    project_id: str | None
+    base_url: str | None
+    models: dict[str, str]
+    key_hint: str
+    enabled: bool
+    last_tested_at: datetime | None = None
+    last_test_status: str | None = None
+    last_test_error: str | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class ProviderTestResultOut(BaseModel):
+    ok: bool
+    provider: str
+    latency_ms: int
+    error: str | None = None
+
+
+class ProviderPresetOut(BaseModel):
+    slug: str
+    label: str
+    base_url: str
+    default_model: str
+    supports_embeddings: bool = False
+    requires_base_url: bool = False
+
+
+class ProviderStatusOut(BaseModel):
+    byok_enabled: bool
+    server_fallback_allowed: bool
+    active_source: str
+    active_provider: str
+    active_models: dict[str, str] = Field(default_factory=dict)
+    credential_id: str | None = None
+    credentials: list[ProviderCredentialOut] = Field(default_factory=list)
+    presets: list[ProviderPresetOut] = Field(default_factory=list)

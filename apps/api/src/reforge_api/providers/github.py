@@ -64,6 +64,9 @@ class RepositorySearchQuery:
     sort: str = "stars"
     per_page: int = 20
     page: int = 1
+    # Provider-neutral search scope hints; GitHub maps them to ``in:`` qualifiers.
+    in_fields: tuple[str, ...] = ()
+    topics: tuple[str, ...] = ()
 
 
 @dataclass
@@ -159,7 +162,7 @@ class GitHubProvider:
             )
 
     async def _cached(
-        self, db: AsyncSession | None, cache_key: str
+        self, db: AsyncSession | None, cache_key: str, *, allow_expired: bool = False
     ) -> tuple[dict[str, Any] | None, str | None]:
         if db is None:
             return None, None
@@ -168,6 +171,11 @@ class GitHubProvider:
         ).scalar_one_or_none()
         if row is None:
             return None, None
+        if allow_expired:
+            row.fetched_at = utcnow()
+            row.expires_at = utcnow() + CACHE_TTL
+            await db.flush()
+            return row.body, row.etag
         if row.expires_at is not None:
             expires = row.expires_at
             if expires.tzinfo is None:
@@ -238,10 +246,12 @@ class GitHubProvider:
             response = await self._client.get(path, params=params, headers=headers)
             calls += 1
 
-        if response.status_code == 304 and etag:
-            cached, _ = await self._cached(db, cache_key)
-            if cached is not None:
-                return cached
+        if response.status_code == 304:
+            if etag:
+                cached, _ = await self._cached(db, cache_key, allow_expired=True)
+                if cached is not None:
+                    return cached
+            response = await self._client.get(path, params=params)
         if response.status_code >= 400:
             raise ProviderError(
                 f"GitHub request failed with HTTP {response.status_code}",
@@ -272,6 +282,17 @@ class GitHubProvider:
         parts = [query.query]
         if query.language:
             parts.append(f"language:{query.language}")
+        fields = [
+            field
+            for field in query.in_fields
+            if field in {"name", "description", "readme", "topics"}
+        ]
+        if fields:
+            parts.append(f"in:{','.join(fields)}")
+        for topic in query.topics[:3]:
+            cleaned = str(topic).strip().replace(" ", "-")
+            if cleaned:
+                parts.append(f"topic:{cleaned}")
         if query.min_stars:
             parts.append(f"stars:>={query.min_stars}")
         payload = await self._get(

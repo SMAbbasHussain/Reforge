@@ -1,0 +1,17 @@
+{
+  "id": "repo-reuse-service-auth",
+  "owner": "fixtures",
+  "name": "reuse-service-auth",
+  "description": "Deployable authentication session service for login and identity",
+  "license": "MIT",
+  "language": "TypeScript",
+  "topics": [
+    "authentication",
+    "session",
+    "login",
+    "service"
+  ],
+  "stars": 210,
+  "url": "https://example.invalid/fixtures/reuse-service-auth",
+  "hidden": true
+}

@@ -55,6 +55,38 @@ function whyTextFor(candidate: Candidate): string {
   );
 }
 
+type RecommendedIntegration = {
+  kind?: string;
+  mode: string;
+  priority?: number;
+  rationale?: string;
+  strategy?: string;
+  requiresCredentials: boolean;
+};
+
+function integrationFor(candidate: Candidate): RecommendedIntegration | null {
+  const raw = candidate.evidence.recommended_integration;
+  if (!raw || typeof raw !== "object") return null;
+  const record = raw as Record<string, unknown>;
+  const mode = typeof record.mode === "string" ? record.mode : "";
+  if (!mode || mode === "none") return null;
+  return {
+    kind: typeof record.kind === "string" ? record.kind : undefined,
+    mode,
+    priority: typeof record.priority === "number" ? record.priority : undefined,
+    rationale: typeof record.rationale === "string" ? record.rationale : undefined,
+    strategy: typeof record.strategy === "string" ? record.strategy : undefined,
+    requiresCredentials: record.requires_credentials === true,
+  };
+}
+
+function integrationLabel(integration: RecommendedIntegration): string {
+  const mode = integration.mode.replaceAll("_", " ");
+  return integration.priority
+    ? `Via ${mode} · priority ${integration.priority}`
+    : `Via ${mode}`;
+}
+
 function rejectionTextFor(candidate: Candidate): string {
   const direct =
     evidenceText(candidate.evidence, "rejection_reason") ||
@@ -203,6 +235,7 @@ export function CandidateDiscovery({ state }: { state: ProjectPlanning }) {
                 "composition_strategy",
               );
               const isUserRepo = candidate.evidence.user_supplied === true;
+              const integration = integrationFor(candidate);
               return (
                 <article
                   key={`sel-${candidate.id}`}
@@ -220,6 +253,14 @@ export function CandidateDiscovery({ state }: { state: ProjectPlanning }) {
                       {strategy && (
                         <span className="coven-status neutral">
                           {strategy.replaceAll("_", " ")}
+                        </span>
+                      )}
+                      {integration && (
+                        <span
+                          className="coven-status neutral"
+                          title={integration.rationale}
+                        >
+                          {integrationLabel(integration)}
                         </span>
                       )}
                       <span className="coven-status success">
@@ -268,6 +309,13 @@ export function CandidateDiscovery({ state }: { state: ProjectPlanning }) {
                       </dd>
                     </div>
                   </dl>
+                  {integration &&
+                    integration.rationale &&
+                    (!strategy || integration.strategy !== strategy) && (
+                      <p className="coven-candidate-usage">
+                        <span>Reuse upgrade:</span> {integration.rationale}
+                      </p>
+                    )}
                 </article>
               );
             })}
@@ -334,6 +382,7 @@ export function CandidateDiscovery({ state }: { state: ProjectPlanning }) {
               candidate.evidence,
               "composition_strategy",
             );
+            const integration = integrationFor(candidate);
             return (
               <article
                 key={candidate.id}
@@ -386,6 +435,11 @@ export function CandidateDiscovery({ state }: { state: ProjectPlanning }) {
                     {strategy && (
                       <span>Strategy: {strategy.replaceAll("_", " ")}</span>
                     )}
+                    {integration && (
+                      <span title={integration.rationale}>
+                        {integrationLabel(integration)}
+                      </span>
+                    )}
                     <span>
                       {candidate.repository.license_spdx || "License unknown"}
                     </span>
@@ -424,6 +478,14 @@ export function CandidateDiscovery({ state }: { state: ProjectPlanning }) {
                             {usage}
                           </p>
                         )}
+                        {integration &&
+                          integration.rationale &&
+                          (!strategy || integration.strategy !== strategy) && (
+                            <p className="coven-candidate-usage">
+                              <span>Reuse upgrade:</span>{" "}
+                              {integration.rationale}
+                            </p>
+                          )}
                         {!!files.length && (
                           <ul className="coven-used-files">
                             {files.slice(0, 6).map((path) => (
@@ -462,6 +524,22 @@ export function CandidateDiscovery({ state }: { state: ProjectPlanning }) {
                             candidate.chassis_alignment ??
                             candidate.scores.chassis_alignment
                           )?.toFixed(2) ?? "Not recorded"}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>Reuse surface</dt>
+                        <dd>
+                          {typeof candidate.scores.reuse_surface === "number"
+                            ? candidate.scores.reuse_surface.toFixed(2)
+                            : "Not recorded"}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>Composition fit</dt>
+                        <dd>
+                          {typeof candidate.scores.composition_fit === "number"
+                            ? candidate.scores.composition_fit.toFixed(2)
+                            : "Not recorded"}
                         </dd>
                       </div>
                     </dl>

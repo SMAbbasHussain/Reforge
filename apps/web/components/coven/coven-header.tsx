@@ -6,6 +6,7 @@ import {
   ChevronDown,
   CircleHelp,
   FolderKanban,
+  KeyRound,
   LoaderCircle,
   LogOut,
   Plus,
@@ -133,6 +134,10 @@ export function CovenHeader({
               <div className="coven-popover">
                 <strong>{name}</strong>
                 <p className="coven-account-email">{user.email}</p>
+                <Link href="/settings/providers" className="coven-account-key-link">
+                  <KeyRound size={16} aria-hidden="true" />
+                  Provider keys
+                </Link>
                 <HapticsPreference />
                 <button
                   type="button"

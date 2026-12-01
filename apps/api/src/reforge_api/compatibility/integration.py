@@ -202,6 +202,8 @@ def write_app_scaffold(
             "serve": "node server.mjs",
         },
     }
+    if dependencies:
+        package_json["dependencies"] = dict(sorted(dependencies.items()))
     (root / "package.json").write_text(json.dumps(package_json, indent=2) + "\n", encoding="utf-8")
     written.append("package.json")
 
@@ -252,8 +254,11 @@ def write_app_scaffold(
                 "declared": dependencies or {},
                 "conflicts": conflicts or [],
                 "note": (
-                    "Declared dependencies are recorded for provenance. The assembled project "
-                    "is dependency free so it builds and tests without network access."
+                    "Declared dependencies are installed by the sandbox dependency-fetch "
+                    "phase (--ignore-scripts) when the project builds, so upstream packages "
+                    "are real dependencies rather than reimplemented code."
+                    if dependencies
+                    else "This assembled project declares no runtime dependencies."
                 ),
             },
             indent=2,

@@ -21,7 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { api, ApiError, type Project, type User } from "@/lib/api";
-import { clearUserDrafts } from "@/lib/draft-storage";
+import { clearProjectDrafts, clearUserDrafts } from "@/lib/draft-storage";
 import { triggerHaptic } from "@/lib/haptics";
 import { formatProjectDate, presentProject } from "@/lib/project-presentation";
 import { CovenArt } from "@/components/coven/coven-art";
@@ -46,6 +46,7 @@ export function Dashboard() {
   const [description, setDescription] = useState("");
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState("");
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [signingOut, setSigningOut] = useState(false);
   const requestVersion = useRef(0);
   const createInFlight = useRef(false);
@@ -137,6 +138,31 @@ export function Dashboard() {
     setShowCreate(false);
     createTrigger.current?.focus();
   }
+  async function deleteProject(project: Project) {
+    if (deletingId) return;
+    setDeletingId(project.id);
+    setActionError("");
+    try {
+      await api.deleteProject(project.id);
+      clearProjectDrafts(user?.id, project.id);
+      setProjects((prev) => prev.filter((item) => item.id !== project.id));
+      setNotice(`"${project.name}" and its local workspace files were deleted.`);
+      triggerHaptic("confirm");
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.status === 401) {
+        router.replace("/login");
+        return;
+      }
+      setActionError(
+        caught instanceof ApiError
+          ? caught.message
+          : "Could not delete project. Please try again.",
+      );
+      triggerHaptic("error");
+    } finally {
+      setDeletingId(null);
+    }
+  }
   async function create(event: React.FormEvent) {
     event.preventDefault();
     if (createInFlight.current) return;
@@ -218,6 +244,11 @@ export function Dashboard() {
         <section className="coven-hero" aria-labelledby="workspace-title">
           <div className="coven-hero-copy">
             <p className="coven-greeting">
+              <Sparkles
+                className="coven-greeting-icon"
+                size={13}
+                aria-hidden="true"
+              />
               {user
                 ? `Hello, ${user.display_name?.split(" ")[0] || "there"}`
                 : "Your creative workspace"}
@@ -518,7 +549,12 @@ export function Dashboard() {
                     className={`coven-project-grid ${view === "list" ? "as-list" : ""}`}
                   >
                     {visibleProjects.map((project) => (
-                      <ProjectCard key={project.id} project={project} />
+                      <ProjectCard
+                        key={project.id}
+                        project={project}
+                        deleting={deletingId === project.id}
+                        onDelete={(target) => void deleteProject(target)}
+                      />
                     ))}
                   </div>
                 ) : (

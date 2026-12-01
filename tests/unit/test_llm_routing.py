@@ -65,7 +65,7 @@ async def test_routed_provider_splits_planning_embeddings_and_other_tasks() -> N
         result = await router.complete_json(task=task, system="s", user="u")
         assert result["provider"] == "gemini"
 
-    for task in ("analysis", "selection", "integration", "repair", "review"):
+    for task in ("analysis", "selection", "integration", "preview_edit", "repair", "review"):
         result = await router.complete_json(task=task, system="s", user="u")
         assert result["provider"] == "openrouter"
 
@@ -101,6 +101,8 @@ def test_registry_builds_hybrid_gemini_and_openrouter() -> None:
     assert provider.provider_for_task("architecture").name == "gemini"
     assert provider.provider_for_task("embedding").name == "gemini"
     assert provider.provider_for_task("analysis").name == "openrouter"
+    assert provider.provider_for_task("preview_edit").name == "openrouter"
+    assert settings.model_for_task("preview_edit") == settings.llm_model_integration
     assert provider.provider_for_task("repair").name == "openrouter"
     assert provider.provider_for_task("review").name == "openrouter"
 

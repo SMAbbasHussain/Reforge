@@ -445,7 +445,11 @@ export function useProjectPlanning(projectId: string) {
         signal: controller.signal,
       });
       triggerHaptic("confirm");
-      return `Discovery complete for ${Object.keys(result.modules).length} modules. Review the candidate evidence below.`;
+      const changed = result.reuse_changes?.length ?? 0;
+      const upgrade = result.requires_approval
+        ? ` Reuse planning produced version ${result.blueprint_version ?? ""}, which must be approved before building.`
+        : "";
+      return `Discovery complete for ${Object.keys(result.modules).length} modules.${changed ? ` ${changed} module${changed === 1 ? "" : "s"} moved to a reuse-first integration contract.` : ""}${upgrade}`;
     });
 
   const startBuild = () =>

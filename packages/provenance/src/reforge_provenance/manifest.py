@@ -81,6 +81,23 @@ class GeneratedFile(_Model):
     upstream_reference: str | None = None
 
 
+class IntegrationProvenance(_Model):
+    """An upstream component reused through a package, API or service contract."""
+
+    module_id: str
+    repository: str
+    mode: str
+    priority: int = 6
+    license: str | None = None
+    dependency: dict[str, str] = Field(default_factory=dict)
+    base_url: str | None = None
+    env_vars: list[str] = Field(default_factory=list)
+    service: dict[str, str] = Field(default_factory=dict)
+    glue_files: list[str] = Field(default_factory=list)
+    reason: str = ""
+    notice_text: str = ""
+
+
 class CompositionMetrics(_Model):
     """Evaluation metrics from docs 26.
 
@@ -129,6 +146,7 @@ class BuildManifest(_Model):
     transformations: list[TransformationRecord] = Field(default_factory=list)
     generated_files: list[GeneratedFile] = Field(default_factory=list)
     attributions: list[AttributionRecord] = Field(default_factory=list)
+    integrations: list[IntegrationProvenance] = Field(default_factory=list)
     module_composition: dict[str, str] = Field(default_factory=dict)
     composition: CompositionMetrics = Field(default_factory=CompositionMetrics)
     tools: ToolVersions = Field(default_factory=ToolVersions)
@@ -152,6 +170,7 @@ def build_manifest(
     validation: ValidationSummary | None = None,
     dependency_lock_hashes: dict[str, str] | None = None,
     configuration_hash: str = "",
+    integrations: list[IntegrationProvenance] | None = None,
 ) -> BuildManifest:
     files = files or []
     transformations = transformations or []
@@ -196,6 +215,7 @@ def build_manifest(
         transformations=transformations,
         generated_files=generated_files,
         attributions=attributions,
+        integrations=integrations or [],
         module_composition=module_composition or {},
         composition=composition or CompositionMetrics(),
         validation=validation or ValidationSummary(),
@@ -223,4 +243,38 @@ def render_third_party_notices(manifest: BuildManifest) -> str:
         lines.append("")
     if len(lines) == 3:
         lines.append("No third-party source was extracted.")
+    if manifest.integrations:
+        lines.append("")
+        lines.append("## Integrated upstream components")
+        lines.append("")
+        lines.append(
+            "These modules reuse upstream behaviour through a package, HTTP API or "
+            "deployable service contract. Only thin adapters and configuration were generated."
+        )
+        lines.append("")
+        for integration in sorted(manifest.integrations, key=lambda item: item.module_id):
+            lines.append(f"### {integration.module_id} ({integration.mode})")
+            lines.append("")
+            lines.append(f"- Repository: {integration.repository or 'not recorded'}")
+            lines.append(f"- License: {integration.license or 'not declared'}")
+            lines.append(f"- Reuse priority: {integration.priority}")
+            if integration.dependency:
+                lines.append(
+                    "- Dependency: "
+                    f"{integration.dependency.get('name', '')}@"
+                    f"{integration.dependency.get('version', 'latest')}"
+                )
+            if integration.base_url:
+                lines.append(f"- Base URL: {integration.base_url}")
+            if integration.service:
+                lines.append(
+                    "- Service: "
+                    f"{integration.service.get('upstream_url', integration.repository)} "
+                    f"(health: {integration.service.get('health_path', '/health')})"
+                )
+            if integration.env_vars:
+                lines.append(f"- Environment: {', '.join(integration.env_vars)}")
+            if integration.glue_files:
+                lines.append(f"- Generated glue: {', '.join(integration.glue_files)}")
+            lines.append("")
     return "\n".join(lines) + "\n"

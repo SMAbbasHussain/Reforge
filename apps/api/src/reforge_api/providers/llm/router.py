@@ -17,7 +17,6 @@ PLANNING_TASKS = frozenset(
         "decomposition",
         "architecture",
         "presentation",
-        "preview_edit",
         "product_verification",
     }
 )

@@ -10,10 +10,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from reforge_api.agents.discovery import DiscoveryAgent, DiscoveryBudget, selection_output
 from reforge_api.agents.planning import normalize_repository_urls
+from reforge_api.discovery.reuse_plan import apply_reuse_plans, plan_module_integration
 from reforge_api.domain.artifacts import put_artifact
-from reforge_api.domain.blueprints import get_current_version, load_document
+from reforge_api.domain.blueprints import create_version, get_current_version, load_document
 from reforge_api.domain.enums import CandidateDecision, WorkflowKind, WorkflowStatus
-from reforge_api.domain.models import CandidateEvaluation, Project, Workflow
+from reforge_api.domain.models import CandidateEvaluation, Project, Repository, Workflow
 from reforge_api.events.bus import publish
 from reforge_api.events.types import EventType
 from reforge_api.providers import get_repository_provider
@@ -102,6 +103,7 @@ async def run_discovery(
     max_candidates_per_module: int | None = None,
     language: str | None = None,
     repository_urls: list[str] | None = None,
+    apply_plans: bool = True,
 ) -> dict[str, Any]:
     settings = get_settings()
     version = await get_current_version(db, project)
@@ -144,7 +146,17 @@ async def run_discovery(
     agent = DiscoveryAgent(get_repository_provider(), settings)
     if language is None and blueprint.architecture.stack.get("language") == "typescript":
         language = "typescript"
-    summary: dict[str, Any] = {"modules": {}, "budgets": {}, "selection": {}, "artifacts": []}
+    summary: dict[str, Any] = {
+        "modules": {},
+        "budgets": {},
+        "selection": {},
+        "reuse_plans": {},
+        "blueprint_version_id": version.id,
+        "blueprint_version": version.version,
+        "requires_approval": False,
+        "artifacts": [],
+    }
+    module_evaluations: dict[str, list[CandidateEvaluation]] = {}
 
     for module in blueprint.modules:
         budget = DiscoveryBudget(
@@ -177,6 +189,7 @@ async def run_discovery(
             "exhausted": budget.exhausted,
             "notes": budget.notes,
         }
+        module_evaluations[module.id] = list(evaluations)
         selection = selection_output(evaluations)
         summary["selection"][module.id] = selection
         if selection.get("requires_approval"):
@@ -210,6 +223,72 @@ async def run_discovery(
 
     if user_repositories:
         await consolidate_user_repository_evaluations(db, version.id)
+        for module in blueprint.modules:
+            rows = (
+                await db.execute(
+                    select(CandidateEvaluation)
+                    .where(
+                        CandidateEvaluation.blueprint_version_id == version.id,
+                        CandidateEvaluation.module_id == module.id,
+                    )
+                    .order_by(CandidateEvaluation.rank)
+                )
+            ).scalars().all()
+            module_evaluations[module.id] = list(rows)
+
+    # Decide the reuse-optimal strategy and integration contract while the
+    # blueprint is still unapproved, then persist it as a new version. The
+    # approval gate keeps rejecting builds until that version is approved.
+    plans: dict[str, dict[str, Any]] = {}
+    for module in blueprint.modules:
+        rows = module_evaluations.get(module.id, [])
+        usable = [item for item in rows if item.decision != CandidateDecision.REJECTED.value]
+        best = sorted(usable, key=lambda item: item.rank)[0] if usable else None
+        repository_url = str(((best.evidence or {}).get("url") if best else None) or "")
+        license_spdx = None
+        if best is not None:
+            repository = await db.get(Repository, best.repository_id)
+            license_spdx = repository.license_spdx if repository else None
+        plans[module.id] = plan_module_integration(
+            module,
+            best,
+            repository_url=repository_url or None,
+            license_spdx=license_spdx,
+        )
+    summary["reuse_plans"] = plans
+
+    updated_document, changes = apply_reuse_plans(
+        blueprint.model_dump(mode="json"), plans
+    )
+    if apply_plans and changes:
+        new_version, _, _ = await create_version(
+            db,
+            project,
+            document=updated_document,
+            created_by="reuse-planner",
+        )
+        for rows in module_evaluations.values():
+            for evaluation in rows:
+                evaluation.blueprint_version_id = new_version.id
+        await db.flush()
+        version = new_version
+        summary["blueprint_version_id"] = new_version.id
+        summary["blueprint_version"] = new_version.version
+        summary["requires_approval"] = True
+        await publish(
+            db,
+            project_id=project.id,
+            event_type=EventType.BLUEPRINT_EDITED,
+            payload={
+                "blueprint_version_id": new_version.id,
+                "version": new_version.version,
+                "created_by": "reuse-planner",
+                "reuse_changes": changes,
+                "requires_approval": True,
+            },
+            workflow_id=workflow.id,
+        )
+    summary["reuse_changes"] = changes
 
     artifact = await put_artifact(
         db,

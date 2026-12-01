@@ -1,0 +1,17 @@
+{
+  "id": "repo-reuse-package-auth",
+  "owner": "fixtures",
+  "name": "reuse-package-auth",
+  "description": "Authentication login and session management SDK for TypeScript applications",
+  "license": "MIT",
+  "language": "TypeScript",
+  "topics": [
+    "authentication",
+    "session",
+    "login",
+    "sdk"
+  ],
+  "stars": 320,
+  "url": "https://example.invalid/fixtures/reuse-package-auth",
+  "hidden": true
+}

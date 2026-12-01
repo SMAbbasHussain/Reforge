@@ -1,0 +1,14 @@
+{
+  "name": "@reforge-fixtures/auth-sdk",
+  "version": "2.1.0",
+  "description": "Authentication login and session management SDK",
+  "license": "MIT",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "keywords": ["authentication", "sdk", "session", "login"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "node --test"
+  },
+  "dependencies": {}
+}

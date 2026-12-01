@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import {
+  Boxes,
   Check,
   ChevronDown,
   CircleAlert,
@@ -102,6 +103,85 @@ export function BuildEvidence({ state }: { state: BuildTimelineState }) {
           </ul>
         )}
       </section>
+      {!!state.manifest?.integrations?.length && (
+        <section className="coven-build-evidence-panel">
+          <h2>
+            <Boxes size={19} aria-hidden="true" />
+            Reuse integrations
+            <span className="coven-count">
+              {state.manifest.integrations.length}
+            </span>
+          </h2>
+          <p>
+            Upstream packages, APIs and services consumed instead of being
+            reimplemented.
+          </p>
+          <ul className="coven-validation-list">
+            {state.manifest.integrations.map((integration) => (
+              <li key={integration.module_id}>
+                <span>{integration.module_id}</span>
+                <strong>{integration.mode.replaceAll("_", " ")}</strong>
+                <details>
+                  <summary>
+                    Contract{" "}
+                    <ChevronDown size={14} aria-hidden="true" />
+                  </summary>
+                  <dl>
+                    {integration.repository && (
+                      <>
+                        <dt>Upstream</dt>
+                        <dd>{integration.repository}</dd>
+                      </>
+                    )}
+                    {integration.dependency?.name && (
+                      <>
+                        <dt>Dependency</dt>
+                        <dd>
+                          {integration.dependency.name}@
+                          {integration.dependency.version || "latest"}
+                        </dd>
+                      </>
+                    )}
+                    {integration.base_url && (
+                      <>
+                        <dt>Base URL</dt>
+                        <dd>{integration.base_url}</dd>
+                      </>
+                    )}
+                    {integration.service?.upstream_url && (
+                      <>
+                        <dt>Upstream service</dt>
+                        <dd>
+                          {integration.service.upstream_url} (health:{" "}
+                          {integration.service.health_path || "/health"})
+                        </dd>
+                      </>
+                    )}
+                    {!!integration.env_vars.length && (
+                      <>
+                        <dt>Environment</dt>
+                        <dd>{integration.env_vars.join(", ")}</dd>
+                      </>
+                    )}
+                    {integration.license && (
+                      <>
+                        <dt>License</dt>
+                        <dd>{integration.license}</dd>
+                      </>
+                    )}
+                    {!!integration.glue_files.length && (
+                      <>
+                        <dt>Generated glue</dt>
+                        <dd>{integration.glue_files.join(", ")}</dd>
+                      </>
+                    )}
+                  </dl>
+                </details>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <section className="coven-build-evidence-panel">
         <h2>
           <FileArchive size={19} aria-hidden="true" />

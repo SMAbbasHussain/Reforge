@@ -66,7 +66,9 @@ async def test_idea_to_working_exported_application(client: AsyncClient, session
     assert all("total" in row["scores"] for row in auth_candidates)
     assert all(row["chassis_alignment"] >= 0 for row in auth_candidates)
 
-    approval = await approve_blueprint(client, blueprint_id)
+    # Reuse evaluation upgrades the plan before approval; approve that version.
+    approved_version_id = discovery.json().get("blueprint_version_id") or blueprint_id
+    approval = await approve_blueprint(client, approved_version_id)
     assert approval["status"] == "granted"
 
     # 6/7. Build Mode discovers, acquires and inspects candidates
@@ -93,13 +95,16 @@ async def test_idea_to_working_exported_application(client: AsyncClient, session
     manifest = json.loads((await client.get(f"/api/artifacts/{manifest_artifact['id']}/content")).content)
     assert manifest["validation"]["build_passed"] is True
     assert manifest["validation"]["integration_tests_passed"] is True
-    assert manifest["sources"]
+    assert manifest["sources"] or manifest["integrations"]
     assert "Promise" not in json.dumps(manifest)
 
     # 14. repository intelligence persisted with commit pinning
     snapshots = (await session.execute(select(RepositorySnapshot))).scalars().all()
     analyses = (await session.execute(select(RepositoryAnalysis))).scalars().all()
-    assert snapshots and analyses
+    # Reuse-first modules are integrated from packages/APIs without cloning; any
+    # module that did extract must still have pinned snapshot intelligence.
+    assert snapshots or manifest["integrations"]
+    assert analyses or not snapshots
     assert all(len(snapshot.commit_sha) == 64 for snapshot in snapshots)
 
     # 15. a second project reuses the cached intelligence without re-analysing
@@ -108,7 +113,15 @@ async def test_idea_to_working_exported_application(client: AsyncClient, session
     ).scalar_one()
     second = await create_project(client, "Second Messenger")
     planned_second = await plan_project(client, second["id"], MESSENGER_IDEA)
-    await approve_blueprint(client, planned_second["blueprint_version_id"])
+    second_discovery = await client.post(
+        f"/api/blueprints/{planned_second['blueprint_version_id']}/discovery", json={}
+    )
+    assert second_discovery.status_code == 200
+    second_approved = (
+        second_discovery.json().get("blueprint_version_id")
+        or planned_second["blueprint_version_id"]
+    )
+    await approve_blueprint(client, second_approved)
     second_build = (
         await client.post(f"/api/projects/{second['id']}/builds", json={"auto_start": False})
     ).json()
@@ -132,6 +145,11 @@ async def test_prompt_injection_repository_is_data_not_instructions(client: Asyn
         f"/api/blueprints/{planned['blueprint_version_id']}/discovery", json={}
     )
     assert discovery.status_code == 200
+    approved_version_id = (
+        discovery.json().get("blueprint_version_id") or planned["blueprint_version_id"]
+    )
+    if approved_version_id != planned["blueprint_version_id"]:
+        await approve_blueprint(client, approved_version_id)
 
     build = (
         await client.post(f"/api/projects/{project['id']}/builds", json={"auto_start": False})

@@ -1,0 +1,19 @@
+openapi: 3.0.3
+info:
+  title: Reuse Auth API
+  version: 1.0.0
+servers:
+  - url: https://api.reuse-auth.example/v1
+paths:
+  /sessions:
+    post:
+      summary: Create a login session
+      responses:
+        "201":
+          description: Created
+  /sessions/verify:
+    get:
+      summary: Verify a session token
+      responses:
+        "200":
+          description: Valid

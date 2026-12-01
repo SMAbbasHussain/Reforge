@@ -52,6 +52,15 @@ export type CanonicalSchema = {
 
 export type CompositionStrategy = "package" | "extract" | "adapt_pattern" | "generate";
 
+export type IntegrationEnvVar = {
+  name: string;
+  required?: boolean;
+  description?: string;
+  secret?: boolean;
+};
+
+export type IntegrationMode = "hosted_api" | "sdk" | "package" | "service" | "source" | "none";
+
 export type Module = {
   id: string;
   name: string;
@@ -65,6 +74,7 @@ export type Module = {
   candidate_repository_ids?: string[];
   composition_strategy: CompositionStrategy;
   package_dependencies?: string[];
+  integration?: ModuleIntegration | null;
   status?: ModuleStatus;
   contract?: ModuleContract | null;
 };
@@ -85,6 +95,24 @@ export type ModuleDependency = {
   reason?: string;
   interface_reference?: string | null;
   is_optional?: boolean;
+};
+
+export type ModuleIntegration = {
+  mode: IntegrationMode;
+  priority?: number;
+  repository_url?: string | null;
+  repository_id?: string | null;
+  license_spdx?: string | null;
+  dependency_name?: string | null;
+  dependency_version?: string | null;
+  base_url?: string | null;
+  auth?: string;
+  env_vars?: IntegrationEnvVar[];
+  service?: Record<string, string>;
+  attribution_required?: boolean;
+  reason?: string;
+  evidence?: string[];
+  generated_reason?: string | null;
 };
 
 export type ModuleStatus = "proposed" | "planned" | "selected" | "integrated" | "deferred" | "failed";

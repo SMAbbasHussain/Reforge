@@ -8,6 +8,7 @@ from reforge_api.api import (
     auth,
     blueprints,
     builds,
+    credentials,
     planning,
     projects,
     repositories,
@@ -20,6 +21,7 @@ api_router.include_router(planning.router)
 api_router.include_router(blueprints.router)
 api_router.include_router(approvals.router)
 api_router.include_router(repositories.router)
+api_router.include_router(credentials.router)
 api_router.include_router(builds.router)
 api_router.include_router(artifacts.router)
 

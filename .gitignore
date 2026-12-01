@@ -28,3 +28,4 @@ workspaces/
 *.log
 
 SETUP_AND_NEXT_STEPS.md
+.devswarm-temp/

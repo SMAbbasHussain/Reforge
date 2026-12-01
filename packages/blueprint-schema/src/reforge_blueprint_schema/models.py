@@ -101,6 +101,53 @@ class ModuleContract(_Model):
     config: list[str] = Field(default_factory=list)
 
 
+class IntegrationMode(StrEnum):
+    """The upstream reuse surface a module is composed from (Part 1 priority)."""
+
+    HOSTED_API = "hosted_api"
+    SDK = "sdk"
+    PACKAGE = "package"
+    SERVICE = "service"
+    SOURCE = "source"
+    NONE = "none"
+
+
+class IntegrationEnvVar(_Model):
+    """One environment variable the integration contract requires at runtime."""
+
+    name: str = Field(min_length=1, max_length=120, pattern=r"^[A-Z][A-Z0-9_]*$")
+    required: bool = True
+    description: str = ""
+    secret: bool = False
+
+
+class ModuleIntegration(_Model):
+    """Persisted, approval-bound integration contract for one module.
+
+    The contract is produced by reuse evaluation *before* the blueprint is
+    approved and consumed verbatim by build orchestration, so no code path can
+    silently replace an available reuse surface with generated code.
+    """
+
+    mode: IntegrationMode
+    priority: int = Field(default=6, ge=1, le=6)
+    repository_url: str | None = None
+    repository_id: str | None = None
+    license_spdx: str | None = None
+    dependency_name: str | None = None
+    dependency_version: str | None = None
+    base_url: str | None = None
+    auth: str = "none"
+    env_vars: list[IntegrationEnvVar] = Field(default_factory=list)
+    service: dict[str, str] = Field(default_factory=dict)
+    attribution_required: bool = False
+    reason: str = ""
+    evidence: list[str] = Field(default_factory=list)
+    # Only set when mode is ``none``: the recorded, explicit reason generation
+    # is the correct choice for this module.
+    generated_reason: str | None = None
+
+
 class Module(_Model):
     id: str = Field(min_length=1, max_length=120)
     name: str = Field(min_length=1, max_length=200)
@@ -117,6 +164,10 @@ class Module(_Model):
     # Runtime packages a `package` module is allowed to install. Ignored by
     # extraction, which records external packages from the closure instead.
     package_dependencies: list[str] = Field(default_factory=list)
+    # Reuse surface + integration contract chosen during pre-approval evaluation.
+    # ``None`` means the module predates reuse planning; build then honours the
+    # declared strategy instead of inventing a contract.
+    integration: ModuleIntegration | None = None
     status: ModuleStatus = ModuleStatus.PROPOSED
     contract: ModuleContract | None = None
 

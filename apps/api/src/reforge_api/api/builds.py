@@ -38,9 +38,9 @@ from reforge_api.execution.preview import (
     launch_local_emulator,
 )
 from reforge_api.execution.workspaces import resolve_workspace, workspace_checkpoint
-from reforge_api.providers import get_llm_provider
+from reforge_api.providers.llm.byok import resolve_llm_for_project
 from reforge_api.security.policies import build_mode
-from reforge_api.shared.errors import Conflict, ValidationFailed
+from reforge_api.shared.errors import Conflict, NotFound, ValidationFailed
 from reforge_api.shared.time import utcnow
 from reforge_api.workflows.build import _first_incomplete_stage, run_build, schedule_build, start_build
 
@@ -257,11 +257,14 @@ async def preview_chat_edit(
     if build.status != BuildStatus.COMPLETED.value:
         raise Conflict(f"build is {build.status}; preview chat requires a completed build")
     current_html, project, workspace = await _ensure_preview_html(build, db)
+    if project is None:
+        raise NotFound("build project no longer exists")
+    resolution = await resolve_llm_for_project(db, project)
     updated_html, reply, changed = await apply_preview_chat_edit(
         current_html=current_html,
         instruction=payload.message,
         history=payload.history,
-        llm=get_llm_provider(),
+        llm=resolution.provider,
     )
     revision = int((build.metrics or {}).get("preview_revision", 0))
     if changed:

@@ -13,7 +13,10 @@ import {
   LoaderCircle,
   RefreshCw,
   ShieldCheck,
+  Trash2,
 } from "lucide-react";
+import { api, ApiError } from "@/lib/api";
+import { clearProjectDrafts } from "@/lib/draft-storage";
 import { CovenHeader } from "@/components/coven/coven-header";
 import {
   ProjectNavigation,
@@ -43,7 +46,10 @@ export function PlanningWorkspace({ projectId }: { projectId: string }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const feedback = useRef<HTMLDivElement>(null);
   const leaveDialog = useRef<HTMLDialogElement>(null);
+  const deleteDialog = useRef<HTMLDialogElement>(null);
   const [pendingNavHref, setPendingNavHref] = useState<string | null>(null);
+  const [deletingProject, setDeletingProject] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
   const hasLoaded = !!state.data;
   useEffect(() => {
     if (hasLoaded) heading.current?.focus({ preventScroll: true });
@@ -155,6 +161,18 @@ export function PlanningWorkspace({ projectId }: { projectId: string }) {
               aria-hidden="true"
             />
             {state.busy === "refresh" ? "Refreshing…" : "Refresh"}
+          </button>
+          <button
+            type="button"
+            className="coven-text-button coven-danger-link"
+            onClick={() => {
+              setDeleteError("");
+              deleteDialog.current?.showModal();
+            }}
+            disabled={deletingProject || state.loading}
+          >
+            <Trash2 size={14} aria-hidden="true" />
+            Delete project
           </button>
         </div>
         {state.data && (
@@ -304,6 +322,61 @@ export function PlanningWorkspace({ projectId }: { projectId: string }) {
             }}
           >
             Discard &amp; leave
+          </button>
+        </form>
+      </dialog>
+      <dialog
+        ref={deleteDialog}
+        className="coven-build-dialog"
+        aria-labelledby="delete-project-title"
+        aria-describedby="delete-project-desc"
+      >
+        <h2 id="delete-project-title">Delete this project?</h2>
+        <p id="delete-project-desc">
+          Deleting{" "}
+          <strong>{state.data?.project.name || "this project"}</strong>{" "}
+          permanently removes the project, its blueprints, builds, artifacts,
+          and all local workspace files from disk. This cannot be undone.
+        </p>
+        {deleteError && (
+          <p className="coven-field-error" role="alert">
+            {deleteError}
+          </p>
+        )}
+        <form method="dialog">
+          <button
+            className="coven-secondary-button"
+            type="submit"
+            disabled={deletingProject}
+            autoFocus
+          >
+            Cancel
+          </button>
+          <button
+            className="coven-cancel-confirm"
+            type="button"
+            disabled={deletingProject}
+            onClick={() => {
+              void (async () => {
+                setDeletingProject(true);
+                setDeleteError("");
+                try {
+                  await api.deleteProject(projectId);
+                  clearProjectDrafts(state.data?.user?.id, projectId);
+                  deleteDialog.current?.close();
+                  router.replace("/");
+                } catch (caught) {
+                  setDeleteError(
+                    caught instanceof ApiError
+                      ? caught.message
+                      : "Could not delete project. Please try again.",
+                  );
+                  setDeletingProject(false);
+                }
+              })();
+            }}
+          >
+            {deletingProject ? "Deleting…" : "Delete project"}
           </button>
         </form>
       </dialog>

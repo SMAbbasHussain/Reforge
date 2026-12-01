@@ -18,6 +18,9 @@ def _module_fingerprint(module: Module) -> dict[str, Any]:
         "requires": sorted(module.requires),
         "composition_strategy": module.composition_strategy,
         "package_dependencies": sorted(module.package_dependencies),
+        "integration": (
+            module.integration.model_dump(mode="json") if module.integration else None
+        ),
         "status": module.status,
     }
 

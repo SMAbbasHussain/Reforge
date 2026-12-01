@@ -241,10 +241,11 @@ async def test_user_supplied_repos_integrated_and_rejected_with_reasons(client: 
     assert by_name["does-not-exist"]["evidence"]["user_supplied"] is True
     assert "could not be accessed" in by_name["does-not-exist"]["decision_reason"].lower()
 
-    # Approve and run full build -> verify selected repo records what was used & why,
-    # and runner-up rejected repos have human-readable reasons (no opaque cand_ IDs).
+    # Approve the reuse-upgraded plan and run the full build -> verify the selected
+    # repo records what was used & why, and runner-up rejected repos stay readable.
+    approved_id = disc.json().get("blueprint_version_id") or v1_id
     assert (
-        await client.post(f"/api/blueprints/{v1_id}/approve", json={"decision": "granted"})
+        await client.post(f"/api/blueprints/{approved_id}/approve", json={"decision": "granted"})
     ).status_code == 200
     build = (
         await client.post(f"/api/projects/{project_id}/builds", json={"auto_start": False})
