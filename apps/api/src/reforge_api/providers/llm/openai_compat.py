@@ -285,6 +285,19 @@ class OpenAICompatibleProvider:
                             attempt += 1
                             continue
                         break
+                if finish_reason == "length" and (content or "").strip():
+                    # The output budget ran out mid-response: for JSON tasks the
+                    # result is truncated (e.g. a server.mjs cut mid-handler).
+                    # Retry once — a fresh attempt usually fits — instead of
+                    # silently returning a truncated artifact.
+                    last_error = LLMProviderError(
+                        "LLM response truncated (finish_reason=length)",
+                        details={"model": model_name, "task": task},
+                    )
+                    if attempt < model_max_retries:
+                        attempt += 1
+                        continue
+                    break
                 log.info(
                     "llm_call",
                     provider=self.name,

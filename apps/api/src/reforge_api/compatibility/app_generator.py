@@ -1138,6 +1138,7 @@ async def generate_app_html(
     timeout_seconds: float = 45.0,
     alignment_feedback: dict[str, Any] | None = None,
     api_endpoints: list[str] | None = None,
+    backend_server_src: str | None = None,
 ) -> str:
     """Generate a real interactive HTML/CSS/JS app UI for the user's idea.
 
@@ -1179,6 +1180,8 @@ async def generate_app_html(
             user_payload["alignment_feedback_to_fix"] = alignment_feedback
         if api_endpoints:
             user_payload["backend_api_endpoints"] = api_endpoints
+        if backend_server_src:
+            user_payload["server_source"] = backend_server_src
         try:
             payload = await asyncio.wait_for(
                 llm.complete_json(
@@ -1196,9 +1199,20 @@ async def generate_app_html(
                         + (
                             "If `backend_api_endpoints` is present, the UI MUST actually call those "
                             "real REST endpoints via fetch() (async handlers, loading states, render "
-                            "the actual JSON responses, handle errors) instead of only using local "
-                            "state. "
+                            "the actual JSON responses, handle errors). Do NOT create local mock "
+                            "routers, api.call() stubs, simulated latency shims, or in-page route "
+                            "tables — every data operation must be a real HTTP request to the "
+                            "running backend. "
                             if api_endpoints
+                            else ""
+                        )
+                        + (
+                            "If `server_source` is present it is the ACTUAL backend that serves this "
+                            "UI and it is authoritative: reuse its exact seed/demo credentials and "
+                            "sample records in login hints and empty states, and never reimplement "
+                            "server-side capabilities (search ranking, classification, parsing) "
+                            "client-side — call the corresponding endpoints instead. "
+                            if backend_server_src
                             else ""
                         )
                         + _ui_widget_mandates(blueprint_doc)
@@ -1209,7 +1223,7 @@ async def generate_app_html(
                     ),
                     user=json.dumps(user_payload, indent=2),
                     schema_hint={"html": "string"},
-                    max_tokens=8192,
+                    max_tokens=12288,
                 ),
                 timeout=timeout_seconds,
             )
@@ -1893,9 +1907,14 @@ async def generate_server_mjs(
                         "auth) using in-memory arrays seeded with a few realistic sample records; "
                         "parse JSON request bodies; return correct status codes and JSON errors; "
                         "end with server.listen(PORT) where const PORT = "
-                        "Number(process.env.PORT || 4000). Use ONLY the Node standard library — "
-                        "no external npm imports. Real logic per module is expected (validation, "
-                        "filtering, computed fields), not stubs. "
+                        "Number(process.env.PORT || 4000). Keep the file COMPLETE — every handler "
+                        "fully written to the closing listen() call. You MAY import reusable "
+                        "capabilities: helper functions exported by './dist/index.js' (the bundled "
+                        "module glue) and any dependency already present in the app's "
+                        "package.json (it is installed) — e.g. a real parsing or search library "
+                        "for the relevant module. Plain Node stdlib is fine where no module "
+                        "applies. Real logic per module is expected (validation, filtering, "
+                        "computed fields), not stubs. "
                         "Return JSON: {\"js\": \"...full file contents...\"}."
                     ),
                     user=json.dumps(
@@ -1910,7 +1929,7 @@ async def generate_server_mjs(
                         indent=2,
                     ),
                     schema_hint={"js": "string"},
-                    max_tokens=8192,
+                    max_tokens=16384,
                 ),
                 timeout=timeout_seconds,
             )
@@ -1967,6 +1986,7 @@ async def write_runnable_app(
         llm=llm,
         timeout_seconds=timeout_seconds,
         api_endpoints=api_endpoints,
+        backend_server_src=server_src[:6000],
     )
     (public_dir / "app.html").write_text(app_html, encoding="utf-8")
     (public_dir / "index.html").write_text(app_html, encoding="utf-8")
