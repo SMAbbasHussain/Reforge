@@ -52,6 +52,17 @@ def test_extract_json_object_handles_plain_fenced_and_wrapped() -> None:
         extract_json_object("")
 
 
+def test_extract_json_object_repairs_raw_control_chars_in_strings() -> None:
+    raw = '{"html": "<!doctype html>\n<html>\n<body>\t<h1>Hi</h1>\n</body>\n</html>"}'
+    parsed = extract_json_object(raw)
+    assert parsed["html"] == (
+        "<!doctype html>\n<html>\n<body>\t<h1>Hi</h1>\n</body>\n</html>"
+    )
+    # pre-escaped sequences remain intact (not double-escaped)
+    ok = extract_json_object('{"a": "line1\\nline2"}')
+    assert ok["a"] == "line1\nline2"
+
+
 async def test_routed_provider_splits_planning_embeddings_and_other_tasks() -> None:
     gemini = _StubProvider("gemini")
     openrouter = _StubProvider("openrouter")
