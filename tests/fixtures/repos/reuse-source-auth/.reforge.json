@@ -1,17 +1,17 @@
 {
-  "id": "repo-reuse-source-auth",
-  "owner": "fixtures",
-  "name": "reuse-source-auth",
-  "description": "Reusable authentication login and session source module for TypeScript",
-  "license": "MIT",
-  "language": "TypeScript",
-  "topics": [
-    "authentication",
-    "session",
-    "login",
-    "source"
-  ],
-  "stars": 120,
-  "url": "https://example.invalid/fixtures/reuse-source-auth",
-  "hidden": true
+    "id":  "repo-reuse-source-auth",
+    "owner":  "fixtures",
+    "name":  "reuse-source-auth",
+    "description":  "Reusable authentication login and session source module for TypeScript",
+    "license":  "MIT",
+    "language":  "TypeScript",
+    "topics":  [
+                   "authentication",
+                   "session",
+                   "login",
+                   "source"
+               ],
+    "stars":  120,
+    "url":  "https://example.invalid/fixtures/reuse-source-auth",
+    "hidden":  true
 }

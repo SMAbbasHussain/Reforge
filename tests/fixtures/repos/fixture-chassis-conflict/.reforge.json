@@ -5,8 +5,11 @@
   "description": "TypeScript module with express and prisma that violates the target chassis boundary",
   "license": "MIT",
   "language": "TypeScript",
-  "topics": ["api", "database"],
-  "stars": 5,
+  "topics": [
+    "api",
+    "database"
+  ],
+  "stars": 250,
   "hidden": true,
   "url": "https://example.invalid/fixtures/fixture-chassis-conflict"
 }

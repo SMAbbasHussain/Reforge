@@ -231,9 +231,13 @@ def generate_search_strategies(
     responsibility = responsibilities[0] if responsibilities else purpose or name
     terms = module_terms(module)
     responsibility_phrase = " ".join(terms[:3]) or responsibility
+    # Template queries use the cleaned keyword phrase, not the raw module name:
+    # searching GitHub for the literal "PDF Processing Module" surfaces tiny
+    # personal repos that mention the phrase, not real libraries.
+    name_phrase = responsibility_phrase or name
 
     values = {
-        "name": name,
+        "name": name_phrase,
         "responsibility": responsibility_phrase,
         "language": (language or "").strip(),
         "framework": _framework_from_value(framework) or "",

@@ -374,6 +374,52 @@
 .coven-stage-retry {
   margin-top: 17px;
 }
+.coven-stage-live {
+  margin-top: 15px;
+}
+.coven-stage-current {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--coven-ink);
+  font-size: 11px;
+}
+.coven-stage-checks {
+  display: grid;
+  gap: 9px;
+  margin-top: 12px;
+  font-size: 11px;
+}
+.coven-stage-checks li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--coven-muted);
+}
+.coven-stage-checks strong {
+  color: var(--coven-ink);
+  font-weight: 500;
+}
+.coven-stage-checks .coven-stage-error {
+  flex-basis: 100%;
+  margin-top: 2px;
+}
+.coven-stage-progress-list {
+  margin-top: 12px;
+  font-size: 11px;
+}
+.coven-stage-progress-list summary {
+  cursor: pointer;
+  color: var(--coven-ink);
+}
+.coven-stage-progress-list ul {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+  color: var(--coven-muted);
+  overflow-wrap: anywhere;
+}
 .coven-stage-retry > p {
   font-size: 11px;
   margin-bottom: 11px;

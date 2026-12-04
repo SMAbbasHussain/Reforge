@@ -113,6 +113,7 @@ class FunnelCandidate:
     cache_hit: bool = False
     user_supplied: bool = False
     commit_sha: str | None = None
+    inspection_failed: bool = False
     tree_paths: list[str] = field(default_factory=list)
     files_inspected: list[str] = field(default_factory=list)
     package_json: dict[str, Any] = field(default_factory=dict)
@@ -270,14 +271,29 @@ def _dedupe(candidates: Iterable[RepositoryMetadata]) -> list[RepositoryMetadata
     ]
 
 
-def _metadata_eligible(candidate: RepositoryMetadata, language: str | None) -> tuple[bool, list[str]]:
+def _metadata_eligible(
+    candidate: RepositoryMetadata,
+    language: str | None,
+    *,
+    min_stars: int | None = None,
+    enforce_language: bool = True,
+) -> tuple[bool, list[str]]:
     reasons: list[str] = []
     if candidate.archived:
         reasons.append("repository is archived")
     if candidate.size_kb and candidate.size_kb > 200_000:
         reasons.append(f"repository is too large ({candidate.size_kb} KB)")
-    if language and candidate.language and candidate.language.lower() != language.lower():
+    if (
+        enforce_language
+        and language
+        and candidate.language
+        and candidate.language.lower() != language.lower()
+    ):
         reasons.append(f"language {candidate.language} does not match {language}")
+    if min_stars is not None and (candidate.stars or 0) < min_stars:
+        reasons.append(
+            f"repository has too few stars ({candidate.stars or 0}) to be a reliable composition base"
+        )
     return (not reasons, reasons)
 
 
@@ -309,7 +325,11 @@ async def _inspect_manifest(
                 finding.as_dict() for finding in scan_untrusted_text(readme_text, path="README.md")
             ]
     except Exception as exc:  # provider failures must not abort the whole module
-        candidate.passed = False
+        # A failed inspection (404 on commit/tree, rate limit, ...) must not
+        # reject the candidate outright — especially user-supplied repos, which
+        # the user deliberately chose as a composition base. Keep it eligible
+        # and let metadata-only scoring rank it.
+        candidate.inspection_failed = True
         candidate.reasons.append(f"metadata inspection failed: {str(exc)[:200]}")
         return
 
@@ -520,12 +540,23 @@ async def run_funnel(
         seen_urls.add(norm_url)
         candidates.append(FunnelCandidate(metadata=metadata, tier_reached=0))
 
-    # Tier 1 filter.
+    # Tier 1 filter. Search results below the maturity floor are rejected unless
+    # they were user-supplied: keyword matches on abandoned personal repos used
+    # to outrank established libraries. Cached repos are filtered too — a cached
+    # junk repo is still junk. User-supplied repos are never hard-rejected on
+    # language (the user chose them deliberately); the mismatch is scored
+    # instead via technical_fit.
     tier1: list[FunnelCandidate] = []
     for candidate in candidates:
         if not candidate.passed:
             continue
-        ok, reasons = _metadata_eligible(candidate.metadata, budget.language)
+        min_stars = None if candidate.user_supplied else 10
+        ok, reasons = _metadata_eligible(
+            candidate.metadata,
+            budget.language,
+            min_stars=min_stars,
+            enforce_language=not candidate.user_supplied,
+        )
         candidate.reasons.extend(reasons)
         candidate.tier_reached = 1
         if ok:

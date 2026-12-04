@@ -144,8 +144,10 @@ async def run_discovery(
     await db.flush()
 
     agent = DiscoveryAgent(get_repository_provider(), settings)
-    if language is None and blueprint.architecture.stack.get("language") == "typescript":
-        language = "typescript"
+    if language is None:
+        from reforge_api.workflows.build import _discovery_language
+
+        language = _discovery_language(blueprint.architecture.stack, project.target_chassis)
     summary: dict[str, Any] = {
         "modules": {},
         "budgets": {},

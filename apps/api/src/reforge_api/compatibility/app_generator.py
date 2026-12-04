@@ -1138,7 +1138,11 @@ async def generate_app_html(
     timeout_seconds: float = 45.0,
     alignment_feedback: dict[str, Any] | None = None,
 ) -> str:
-    """Generate a real interactive HTML/CSS/JS app UI for the user's idea (bounded latency)."""
+    """Generate a real interactive HTML/CSS/JS app UI for the user's idea.
+
+    `timeout_seconds` must scale with the configured LLM latency: an 8k-token
+    response on a slow local endpoint can take minutes.
+    """
     if llm is not None and getattr(llm, "name", "fake") != "fake":
         modules_summary = [
             {
@@ -1185,7 +1189,12 @@ async def generate_app_html(
                         "If the user asked for a game (e.g. Snake), build a fully playable HTML5 "
                         "Canvas game with real keyboard/mouse controls, collision detection, scoring, "
                         "and restart. If `alignment_feedback_to_fix` is present, fix EVERY listed "
-                        "mismatch and missing feature. Return JSON: {\"html\": \"<!doctype html>...\"}."
+                        "mismatch and missing feature. "
+                        + _ui_widget_mandates(blueprint_doc)
+                        + " Every navigation button MUST have a working click handler that switches to "
+                        "a real, functional view for that module — no dead buttons. Implement the "
+                        "stated functionality in plain JavaScript (client-side state is fine). "
+                        "Return JSON: {\"html\": \"<!doctype html>...\"}."
                     ),
                     user=json.dumps(user_payload, indent=2),
                     schema_hint={"html": "string"},
@@ -1203,6 +1212,73 @@ async def generate_app_html(
         project_name=project_name,
         description=description,
         blueprint_doc=blueprint_doc,
+    )
+
+
+_WIDGET_MANDATES: tuple[tuple[tuple[str, ...], str], ...] = (
+    (
+        ("upload", "ingestion", "file", "document", "pdf", "attachment"),
+        "Include a real file-upload control: `<input type=\"file\">` plus a visible "
+        "document/file list with names, sizes and status.",
+    ),
+    (
+        ("search", "query", "find"),
+        "Include a working search input with a results list rendered from live JavaScript "
+        "filtering, including empty-state and result-count text.",
+    ),
+    (
+        ("auth", "login", "session", "token", "role", "permission"),
+        "Include a login/logout flow: a login form (email/password), a current-user indicator, "
+        "and role- or token-aware UI state changes.",
+    ),
+    (
+        ("order", "cart", "checkout", "payment", "inventory", "product", "catalog", "shop"),
+        "Include a product/catalog browsing view plus a cart or order flow with totals and "
+        "state transitions (placed/paid/shipped).",
+    ),
+    (
+        ("chart", "dashboard", "metric", "analytics", "aggregation", "percentile"),
+        "Include a dashboard view rendering at least one real chart (SVG/canvas) computed from "
+        "in-page data, plus numeric summary cards.",
+    ),
+    (
+        ("chat", "message", "conversation", "realtime", "feed", "post"),
+        "Include a message/feed composer with a rendered thread of entries and timestamps.",
+    ),
+)
+
+
+def _ui_widget_mandates(blueprint_doc: dict[str, Any]) -> str:
+    """Derive concrete per-module UI requirements from the blueprint.
+
+    One-shot UI generation used to collapse into a generic add/remove list no
+    matter the domain. Mandating the widget for each capability the blueprint
+    actually contains forces domain-specific, interactive output.
+    """
+    blob_parts: list[str] = []
+    for module in blueprint_doc.get("modules") or []:
+        if not isinstance(module, dict):
+            continue
+        blob_parts.append(
+            " ".join(
+                str(module.get(key) or "")
+                for key in ("id", "name", "purpose", "responsibilities", "provides")
+            )
+        )
+    blob = " ".join(blob_parts).lower()
+    if not blob:
+        return ""
+    mandates = [
+        mandate
+        for keywords, mandate in _WIDGET_MANDATES
+        if any(keyword in blob for keyword in keywords)
+    ]
+    if not mandates:
+        return ""
+    return (
+        "The UI MUST concretely include, as functioning views: "
+        + " ".join(f"({idx}) {mandate}" for idx, mandate in enumerate(mandates, start=1))
+        + " "
     )
 
 
@@ -1367,8 +1443,15 @@ async def verify_and_align_app(
     integrated_modules: list[str] | None = None,
     llm: LLMProvider | None = None,
     max_attempts: int = 2,
+    verdict_timeout: float = 120.0,
+    regen_timeout: float = 300.0,
 ) -> dict[str, Any]:
-    """Compare the built product against blueprint requirements & modules, auto-fixing mismatches."""
+    """Compare the built product against blueprint requirements & modules, auto-fixing mismatches.
+
+    `verdict_timeout` bounds the semantic QA comparison call; `regen_timeout`
+    bounds each UI regeneration call. Both must scale with the configured LLM
+    latency (a local 70-80 tok/s endpoint needs far more than cloud defaults).
+    """
     public_dir = root / "public"
     public_dir.mkdir(parents=True, exist_ok=True)
     app_path = public_dir / "app.html"
@@ -1439,7 +1522,7 @@ async def verify_and_align_app(
                         },
                         max_tokens=2048,
                     ),
-                    timeout=22.0,
+                    timeout=verdict_timeout,
                 )
                 llm_mismatches = [
                     str(m).strip()
@@ -1518,7 +1601,7 @@ async def verify_and_align_app(
             description=description,
             blueprint_doc=blueprint_doc,
             llm=llm,
-            timeout_seconds=45.0,
+            timeout_seconds=regen_timeout,
             alignment_feedback=feedback,
         )
         if new_html and new_html != app_html:
@@ -1721,6 +1804,7 @@ async def write_runnable_app(
     description: str,
     blueprint_doc: dict[str, Any],
     llm: LLMProvider | None = None,
+    timeout_seconds: float = 45.0,
 ) -> list[str]:
     """Write the runnable Node HTTP server (`server.mjs`) and interactive UI (`public/app.html`)."""
     written: list[str] = []
@@ -1734,6 +1818,7 @@ async def write_runnable_app(
         description=description,
         blueprint_doc=blueprint_doc,
         llm=llm,
+        timeout_seconds=timeout_seconds,
     )
     (public_dir / "app.html").write_text(app_html, encoding="utf-8")
     (public_dir / "index.html").write_text(app_html, encoding="utf-8")

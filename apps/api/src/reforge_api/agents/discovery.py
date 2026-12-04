@@ -194,6 +194,11 @@ def score_candidate(
     haystack = f"{candidate.name} {candidate.description} {' '.join(candidate.topics)}".lower()
     matched = sorted(term for term in module_terms if term in haystack)
     functional_fit = min(1.0, len(matched) / max(len(module_terms), 1) * 1.8)
+    # Keyword evidence from an unknown 3-star personal repo is weak evidence.
+    # Scale it by maturity so established libraries win ties against repos that
+    # merely mention the module's words in their README.
+    maturity = min(1.0, (candidate.stars or 0) / 100)
+    functional_fit *= 0.55 + 0.45 * maturity
 
     technical_fit = 0.0
     if language and candidate.language:
@@ -204,7 +209,7 @@ def score_candidate(
         technical_fit = 0.4
 
     popularity = min(1.0, (candidate.stars or 0) ** 0.5 / 60)
-    maintenance = round(0.65 * _recency_score(candidate.pushed_at) + 0.35 * popularity, 4)
+    maintenance = round(0.45 * _recency_score(candidate.pushed_at) + 0.55 * popularity, 4)
 
     spdx = normalize_spdx(candidate.license_spdx)
     status = license_status(spdx)

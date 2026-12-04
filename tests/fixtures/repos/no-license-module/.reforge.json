@@ -5,7 +5,11 @@
   "description": "In-app notification delivery service and preference handling for TypeScript",
   "license": null,
   "language": "TypeScript",
-  "topics": ["notification", "alert", "email"],
-  "stars": 64,
+  "topics": [
+    "notification",
+    "alert",
+    "email"
+  ],
+  "stars": 250,
   "url": "https://example.invalid/fixtures/no-license-module"
 }

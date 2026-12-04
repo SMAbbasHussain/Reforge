@@ -5,8 +5,12 @@
   "description": "TypeScript messaging service expecting a uid model with internal helper imports and Apache-2.0 license",
   "license": "Apache-2.0",
   "language": "TypeScript",
-  "topics": ["messaging", "chat", "conversation"],
-  "stars": 95,
+  "topics": [
+    "messaging",
+    "chat",
+    "conversation"
+  ],
+  "stars": 250,
   "hidden": true,
   "url": "https://example.invalid/fixtures/fixture-messaging-module"
 }

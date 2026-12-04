@@ -5,7 +5,11 @@
   "description": "Search index and query filtering implementation for TypeScript services",
   "license": "MIT",
   "language": "TypeScript",
-  "topics": ["search", "index", "query"],
-  "stars": 51,
+  "topics": [
+    "search",
+    "index",
+    "query"
+  ],
+  "stars": 250,
   "url": "https://example.invalid/fixtures/broken-build"
 }

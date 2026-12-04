@@ -5,7 +5,11 @@
   "description": "AI assistant orchestration module with model adapters and conversation memory",
   "license": "MIT",
   "language": "TypeScript",
-  "topics": ["ai", "assistant", "llm"],
-  "stars": 77,
+  "topics": [
+    "ai",
+    "assistant",
+    "llm"
+  ],
+  "stars": 250,
   "url": "https://example.invalid/fixtures/prompt-injection"
 }

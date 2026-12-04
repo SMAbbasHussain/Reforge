@@ -12,6 +12,7 @@ import {
   type BuildManifest,
   type EventRow,
   type Project,
+  type StageDetail,
   type User,
 } from "@/lib/api";
 import { clearUserDrafts } from "@/lib/draft-storage";
@@ -32,6 +33,9 @@ const EVENT_TYPES = [
   "build.cancelled",
   "build.completed",
   "build.failed",
+  "extraction.planned",
+  "source.extracted",
+  "module.integrated",
   "test.started",
   "test.passed",
   "test.failed",
@@ -40,6 +44,9 @@ const EVENT_TYPES = [
   "approval.rejected",
   "artifact.created",
 ];
+
+/** Live per-stage detail, keyed by build id then stage key. */
+export type StageDetailMap = Record<string, Record<string, StageDetail>>;
 
 type Snapshot = {
   selection: string | null;
@@ -73,6 +80,7 @@ export function useBuildTimeline(
   const [intent, setIntent] = useState<ControlIntent | null>(null);
   const [events, setEvents] = useState<EventRow[]>([]);
   const [eventsError, setEventsError] = useState("");
+  const [stageDetails, setStageDetails] = useState<StageDetailMap>({});
   const [connection, setConnection] = useState<
     "connecting" | "live" | "reconnecting"
   >("connecting");
@@ -93,6 +101,91 @@ export function useBuildTimeline(
     if (lastAnnouncement.current === text) return;
     lastAnnouncement.current = text;
     setNotice(text);
+  }, []);
+
+  // Fold stage lifecycle and per-check test events into live detail keyed by
+  // build id + stage, so expanded stage tiles show what is happening right now
+  // instead of only the final persisted outcome.
+  const applyStageEvent = useCallback((row: EventRow) => {
+    const buildId = typeof row.build_id === "string" ? row.build_id : "";
+    if (!buildId) return;
+    const payload = (row.payload ?? {}) as Record<string, unknown>;
+    const stage = typeof payload.stage === "string" ? payload.stage : "";
+    if (!stage) return;
+
+    if (row.type === "build.stage_started") {
+      const detail =
+        payload.detail && typeof payload.detail === "object"
+          ? (payload.detail as StageDetail)
+          : {};
+      setStageDetails((old) => ({
+        ...old,
+        [buildId]: { ...(old[buildId] ?? {}), [stage]: detail },
+      }));
+      return;
+    }
+    if (row.type === "build.stage_completed") {
+      const detail =
+        payload.detail && typeof payload.detail === "object"
+          ? (payload.detail as StageDetail)
+          : undefined;
+      setStageDetails((old) => {
+        const forBuild = old[buildId] ?? {};
+        return {
+          ...old,
+          [buildId]: {
+            ...forBuild,
+            [stage]: detail ?? forBuild[stage] ?? {},
+          },
+        };
+      });
+      return;
+    }
+    if (
+      row.type === "test.started" ||
+      row.type === "test.passed" ||
+      row.type === "test.failed"
+    ) {
+      const checkName = typeof payload.check === "string" ? payload.check : "";
+      if (!checkName) return;
+      const entry = {
+        check: checkName,
+        category:
+          typeof payload.category === "string" ? payload.category : "check",
+        status:
+          row.type === "test.started"
+            ? "started"
+            : row.type === "test.passed"
+              ? "passed"
+              : "failed",
+        exit_code:
+          typeof payload.exit_code === "number" ? payload.exit_code : undefined,
+        output: typeof payload.output === "string" ? payload.output : undefined,
+      };
+      setStageDetails((old) => {
+        const forBuild = old[buildId] ?? {};
+        const detail = forBuild[stage] ?? {};
+        const checks = (detail.checks ?? []).filter(
+          (item) => item.check !== checkName,
+        );
+        checks.push(entry);
+        const next: StageDetail = {
+          ...detail,
+          checks,
+          current_check:
+            row.type === "test.started"
+              ? checkName
+              : detail.current_check === checkName
+                ? null
+                : (detail.current_check ?? null),
+          checks_passed: checks.filter((item) => item.status === "passed")
+            .length,
+          checks_failed: checks.filter((item) => item.status === "failed")
+            .length,
+        };
+        return { ...old, [buildId]: { ...forBuild, [stage]: next } };
+      });
+    }
   }, []);
 
   const message = useCallback(
@@ -224,8 +317,9 @@ export function useBuildTimeline(
     source.onopen = () => setConnection("live");
     source.onerror = () => setConnection("reconnecting");
     const onEvent = (event: Event) => {
+      let row: EventRow;
       try {
-        const row = JSON.parse(
+        row = JSON.parse(
           (event as MessageEvent<string>).data,
         ) as EventRow;
         if (typeof row.id !== "number" || typeof row.type !== "string") return;
@@ -233,6 +327,7 @@ export function useBuildTimeline(
       } catch {
         return;
       }
+      applyStageEvent(row);
       if (debounce === undefined)
         debounce = setTimeout(() => {
           debounce = undefined;
@@ -245,6 +340,7 @@ export function useBuildTimeline(
       .then((rows) => {
         if (active) {
           setEvents((old) => mergeEvents(old, rows));
+          rows.forEach(applyStageEvent);
           setEventsError("");
         }
       })
@@ -259,7 +355,7 @@ export function useBuildTimeline(
       source.close();
       if (debounce !== undefined) clearTimeout(debounce);
     };
-  }, [projectId, refresh]);
+  }, [projectId, refresh, applyStageEvent]);
 
   // Evaluate pending control intents strictly against observed target state,
   // and hydrate server-side pause_requested/cancel_requested flags on reload.
@@ -514,6 +610,7 @@ export function useBuildTimeline(
     intent,
     events,
     eventsError,
+    stageDetails,
     connection,
     lastUpdated,
     manifest: manifestBuildId === build?.id ? manifest : null,

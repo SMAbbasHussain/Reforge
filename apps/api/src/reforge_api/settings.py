@@ -68,6 +68,9 @@ class Settings(BaseSettings):
     llm_model_embedding: str = "openai/text-embedding-3-small"
     llm_embedding_dim: int = 1536
     llm_timeout_seconds: float = 25.0
+    # Reasoning models served by llama.cpp-style endpoints keep the answer in
+    # `content` only when the chat template's thinking mode is turned off.
+    llm_disable_thinking: bool = False
 
     # Bring your own key (BYOK): per-user / per-project provider credentials.
     # Stored credentials are encrypted at rest with CREDENTIAL_ENCRYPTION_KEY or a

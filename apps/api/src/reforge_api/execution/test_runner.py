@@ -7,6 +7,7 @@ orchestrator can decide between a bounded repair attempt and a build failure.
 from __future__ import annotations
 
 import re
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -150,61 +151,110 @@ async def run_sandbox_check(
     )
 
 
+ProgressInfo = dict[str, str | int | bool | None]
+ProgressCallback = Callable[[ProgressInfo], Awaitable[None]]
+
+
+def _tail(text: str, limit: int = 2000) -> str:
+    cleaned = (text or "").strip()
+    return cleaned[-limit:] if len(cleaned) > limit else cleaned
+
+
 async def run_validation(
     sandbox: SandboxManager,
     workspace: Path,
     *,
     categories: tuple[str, ...] = ("static", "build", "unit", "integration", "security"),
+    progress: ProgressCallback | None = None,
 ) -> ValidationReport:
+    """Run the requested validation categories inside the sandbox.
+
+    ``progress`` receives one event per check as it starts and finishes so the
+    orchestrator can stream live per-check status to the UI.
+    """
     report = ValidationReport()
     commands = detect_commands(workspace)
+
+    async def track(name: str, category: str, run: Callable[[], Awaitable[CheckResult]]) -> None:
+        if progress is not None:
+            await progress({"check": name, "category": category, "status": "started"})
+        result = await run()
+        if progress is not None:
+            await progress(
+                {
+                    "check": name,
+                    "category": category,
+                    "status": "passed" if result.passed else "failed",
+                    "exit_code": result.exit_code,
+                    "output": _tail(result.output),
+                }
+            )
+        report.checks.append(result)
 
     if "static" in categories:
         if not commands.install:
             pass
         else:
             for argv in commands.install[:1]:
-                report.checks.append(
-                    await run_sandbox_check(
+                await track(
+                    "install",
+                    "static",
+                    lambda argv=argv: run_sandbox_check(
                         sandbox,
                         name="install",
                         category="static",
                         argv=argv,
                         workspace=workspace,
                         phase=SandboxPhase.DEPENDENCY_FETCH,
-                    )
+                    ),
                 )
         for argv in commands.typecheck[:1]:
-            report.checks.append(
-                await run_sandbox_check(
+            await track(
+                "typecheck",
+                "static",
+                lambda argv=argv: run_sandbox_check(
                     sandbox, name="typecheck", category="static", argv=argv, workspace=workspace
-                )
+                ),
             )
 
     if "build" in categories:
         for argv in commands.build[:1]:
-            report.checks.append(
-                await run_sandbox_check(
+            await track(
+                "build",
+                "build",
+                lambda argv=argv: run_sandbox_check(
                     sandbox, name="build", category="build", argv=argv, workspace=workspace
-                )
+                ),
             )
 
     if "unit" in categories and commands.test:
         for argv in commands.test[:1]:
-            report.checks.append(
-                await run_sandbox_check(
+            await track(
+                "tests",
+                "integration",
+                lambda argv=argv: run_sandbox_check(
                     sandbox, name="tests", category="integration", argv=argv, workspace=workspace
-                )
+                ),
             )
 
     if "security" in categories:
+        if progress is not None:
+            await progress({"check": "secret-scan", "category": "security", "status": "started"})
         findings = scan_for_secrets(workspace)
-        report.checks.append(
-            CheckResult(
-                name="secret-scan",
-                category="security",
-                passed=not findings,
-                output=", ".join(findings),
-            )
+        result = CheckResult(
+            name="secret-scan",
+            category="security",
+            passed=not findings,
+            output=", ".join(findings),
         )
+        if progress is not None:
+            await progress(
+                {
+                    "check": "secret-scan",
+                    "category": "security",
+                    "status": "passed" if result.passed else "failed",
+                    "output": _tail(result.output),
+                }
+            )
+        report.checks.append(result)
     return report

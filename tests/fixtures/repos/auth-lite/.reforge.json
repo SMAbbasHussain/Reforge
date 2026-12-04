@@ -5,7 +5,11 @@
   "description": "Minimal authentication helpers and password checks for small TypeScript services",
   "license": "MIT",
   "language": "TypeScript",
-  "topics": ["authentication", "password", "login"],
-  "stars": 48,
+  "topics": [
+    "authentication",
+    "password",
+    "login"
+  ],
+  "stars": 250,
   "url": "https://example.invalid/fixtures/auth-lite"
 }

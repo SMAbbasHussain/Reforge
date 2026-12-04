@@ -111,6 +111,22 @@ export type ReuseChange = {
   reason: string;
 };
 
+export type CheckProgress = {
+  check: string;
+  category: string;
+  status: string;
+  exit_code?: number;
+  output?: string;
+};
+
+export type StageDetail = {
+  checks?: CheckProgress[];
+  current_check?: string | null;
+  checks_passed?: number;
+  checks_failed?: number;
+  [key: string]: unknown;
+};
+
 export type StageInfo = {
   status?: string;
   attempts?: number;
@@ -119,6 +135,7 @@ export type StageInfo = {
   started_at?: string;
   completed_at?: string;
   failed_at?: string;
+  detail?: StageDetail;
 };
 
 export type Build = {

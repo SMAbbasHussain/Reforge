@@ -8,6 +8,7 @@ recorded in provenance rather than reinstalled.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -229,14 +230,54 @@ def write_app_scaffold(
         "import * as models from './contracts/models.js';",
         "import * as contracts from './contracts/index.js';",
         "import { toCanonicalMessage, toCanonicalUser } from './adapters/adapters.js';",
-        "",
-        f"export const modules = {json.dumps(modules)} as const;",
-        "export { models, contracts, toCanonicalUser, toCanonicalMessage };",
-        "",
-        "export function describeApplication(): string {",
-        f"  return `{blueprint.project.name}: ${{modules.length}} modules`;",
-        "}",
     ]
+
+    # Composed module glue (thin adapters over upstream repos/packages) becomes a
+    # real dependency of the entry point: importing it here means typecheck,
+    # build and the smoke test all exercise the upstream integration instead of
+    # silently ignoring it.
+    modules_dir = root / "src" / "modules"
+    registry_entries: list[str] = []
+    if modules_dir.is_dir():
+        for module_id in modules:
+            index_file = modules_dir / module_id / "index.ts"
+            if not index_file.is_file():
+                continue
+            alias = "moduleId_" + re.sub(r"[^A-Za-z0-9_]", "_", module_id)
+            index_lines.append(
+                f"import {{ moduleId as {alias} }} from './modules/{module_id}/index.js';"
+            )
+            registry_entries.append(f"  {json.dumps(module_id)}: {alias},")
+
+    index_lines.extend(
+        [
+            "",
+            f"export const modules = {json.dumps(modules)} as const;",
+        ]
+    )
+    if registry_entries:
+        index_lines.extend(
+            [
+                "export const moduleRegistry: Record<string, string> = {",
+                *registry_entries,
+                "};",
+                "",
+                "export function integratedModuleIds(): string[] {",
+                "  return Object.keys(moduleRegistry);",
+                "}",
+            ]
+        )
+    else:
+        index_lines.append("export const moduleRegistry: Record<string, string> = {};")
+    index_lines.extend(
+        [
+            "export { models, contracts, toCanonicalUser, toCanonicalMessage };",
+            "",
+            "export function describeApplication(): string {",
+            f"  return `{blueprint.project.name}: ${{modules.length}} modules`;",
+            "}",
+        ]
+    )
     (root / "src").mkdir(parents=True, exist_ok=True)
     (root / "src" / "index.ts").write_text("\n".join(index_lines) + "\n", encoding="utf-8")
     written.append("src/index.ts")

@@ -1,11 +1,16 @@
 {
-  "id": "repo-auth-module",
-  "owner": "fixtures",
-  "name": "auth-module",
-  "description": "JWT style authentication, login and session management module for TypeScript services",
-  "license": "MIT",
-  "language": "TypeScript",
-  "topics": ["authentication", "session", "login", "identity"],
-  "stars": 240,
-  "url": "https://example.invalid/fixtures/auth-module"
+    "id":  "repo-auth-module",
+    "owner":  "fixtures",
+    "name":  "auth-module",
+    "description":  "JWT style authentication, login and session management module for TypeScript services",
+    "license":  "MIT",
+    "language":  "TypeScript",
+    "topics":  [
+                   "authentication",
+                   "session",
+                   "login",
+                   "identity"
+               ],
+    "stars":  240,
+    "url":  "https://example.invalid/fixtures/auth-module"
 }

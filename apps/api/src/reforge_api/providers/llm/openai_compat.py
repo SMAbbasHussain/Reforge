@@ -19,6 +19,48 @@ _FENCE_RE = re.compile(r"```(?:json)?\s*(.*?)```", re.DOTALL | re.IGNORECASE)
 _RETRYABLE_STATUS_CODES = {429, 502, 503, 504}
 
 
+def _escape_raw_control_chars(text: str) -> str:
+    """Escape literal newlines/tabs inside JSON string literals.
+
+    Reasoning models asked to return a large HTML document inside a JSON
+    string frequently emit raw newlines instead of ``\\n`` escape sequences,
+    which is invalid JSON. Walk the text tracking string state and escape any
+    raw control character found inside a string literal.
+    """
+    out: list[str] = []
+    in_string = False
+    escaped = False
+    for ch in text:
+        if in_string:
+            if escaped:
+                out.append(ch)
+                escaped = False
+                continue
+            if ch == "\\":
+                out.append(ch)
+                escaped = True
+                continue
+            if ch == '"':
+                in_string = False
+                out.append(ch)
+                continue
+            if ch == "\n":
+                out.append("\\n")
+                continue
+            if ch == "\r":
+                out.append("\\r")
+                continue
+            if ch == "\t":
+                out.append("\\t")
+                continue
+            out.append(ch)
+        else:
+            if ch == '"':
+                in_string = True
+            out.append(ch)
+    return "".join(out)
+
+
 def extract_json_object(raw: str) -> dict[str, Any]:
     """Parse a JSON object from model output, tolerating markdown code fences."""
     text = (raw or "").strip()
@@ -35,6 +77,8 @@ def extract_json_object(raw: str) -> dict[str, Any]:
     end = text.rfind("}")
     if start != -1 and end > start:
         candidates.append(text[start : end + 1])
+
+    candidates.extend(_escape_raw_control_chars(candidate) for candidate in list(candidates))
 
     last_error: Exception | None = None
     for candidate in candidates:
@@ -131,6 +175,8 @@ class OpenAICompatibleProvider:
             "max_tokens": max_tokens,
             "response_format": {"type": "json_object"},
         }
+        if self._settings.llm_disable_thinking:
+            payload["chat_template_kwargs"] = {"enable_thinking": False}
         content = await self._chat(payload, task=task)
         try:
             return extract_json_object(content)
@@ -217,9 +263,28 @@ class OpenAICompatibleProvider:
 
                 data = response.json()
                 try:
-                    content = data["choices"][0]["message"]["content"]
+                    message = data["choices"][0]["message"]
+                    content = message["content"]
                 except (KeyError, IndexError, TypeError) as exc:
                     raise LLMProviderError("unexpected LLM response shape") from exc
+                finish_reason = (
+                    data.get("choices", [{}])[0].get("finish_reason") or ""
+                )
+                if not (content or "").strip():
+                    reasoning = str(message.get("reasoning_content") or "").strip()
+                    if reasoning:
+                        # A reasoning model consumed the whole budget thinking
+                        # without emitting the final answer — retry rather than
+                        # treating the reasoning text as the answer.
+                        last_error = LLMProviderError(
+                            "LLM returned reasoning without final content"
+                            + (" (truncated)" if finish_reason == "length" else ""),
+                            details={"model": model_name},
+                        )
+                        if attempt < model_max_retries:
+                            attempt += 1
+                            continue
+                        break
                 log.info(
                     "llm_call",
                     provider=self.name,
