@@ -1137,6 +1137,7 @@ async def generate_app_html(
     llm: LLMProvider | None = None,
     timeout_seconds: float = 45.0,
     alignment_feedback: dict[str, Any] | None = None,
+    api_endpoints: list[str] | None = None,
 ) -> str:
     """Generate a real interactive HTML/CSS/JS app UI for the user's idea.
 
@@ -1176,6 +1177,8 @@ async def generate_app_html(
         }
         if alignment_feedback:
             user_payload["alignment_feedback_to_fix"] = alignment_feedback
+        if api_endpoints:
+            user_payload["backend_api_endpoints"] = api_endpoints
         try:
             payload = await asyncio.wait_for(
                 llm.complete_json(
@@ -1190,6 +1193,14 @@ async def generate_app_html(
                         "Canvas game with real keyboard/mouse controls, collision detection, scoring, "
                         "and restart. If `alignment_feedback_to_fix` is present, fix EVERY listed "
                         "mismatch and missing feature. "
+                        + (
+                            "If `backend_api_endpoints` is present, the UI MUST actually call those "
+                            "real REST endpoints via fetch() (async handlers, loading states, render "
+                            "the actual JSON responses, handle errors) instead of only using local "
+                            "state. "
+                            if api_endpoints
+                            else ""
+                        )
                         + _ui_widget_mandates(blueprint_doc)
                         + " Every navigation button MUST have a working click handler that switches to "
                         "a real, functional view for that module — no dead buttons. Implement the "
@@ -1242,8 +1253,22 @@ _WIDGET_MANDATES: tuple[tuple[tuple[str, ...], str], ...] = (
         "in-page data, plus numeric summary cards.",
     ),
     (
+        ("classify", "classification", "tag", "bucket", "label", "category", "categor"),
+        "Include a visible categorization/tagging view: each item shows its category tag, and "
+        "the UI can filter the list by category.",
+    ),
+    (
+        ("digest", "summary", "report", "newsletter", "recap"),
+        "Include a summary/digest view that groups the platform's items (by category, date or "
+        "topic) into a generated recap.",
+    ),
+    (
         ("chat", "message", "conversation", "realtime", "feed", "post"),
-        "Include a message/feed composer with a rendered thread of entries and timestamps.",
+        "Include a domain-appropriate entry view for the platform's items (e.g. an EMAIL INBOX "
+        "with messages for a mail platform, a post feed for social, a thread view for chat): a "
+        "list of items with sender/subject/time, an item detail view, and a composer/submit "
+        "form that creates a new item of that kind. Do NOT build a generic team-chat app with "
+        "chat bubbles or a contacts sidebar unless the user asked for chat.",
     ),
 )
 
@@ -1457,6 +1482,10 @@ async def verify_and_align_app(
     app_path = public_dir / "app.html"
     index_path = public_dir / "index.html"
     app_html = app_path.read_text(encoding="utf-8", errors="replace") if app_path.is_file() else ""
+    server_path = root / "server.mjs"
+    server_src = (
+        server_path.read_text(encoding="utf-8", errors="replace") if server_path.is_file() else ""
+    )
 
     auto_repaired = False
     repair_notes: list[str] = []
@@ -1470,6 +1499,18 @@ async def verify_and_align_app(
             blueprint_doc=blueprint_doc,
             integrated_modules=integrated_modules,
         )
+        # The REST server is part of the product: a missing or generic server
+        # (one that does not implement module endpoints) is a real mismatch.
+        if "createServer" not in server_src or "/api/" not in server_src:
+            report["mismatches"] = list(
+                dict.fromkeys(
+                    [
+                        *report["mismatches"],
+                        "No runnable HTTP server (server.mjs) implementing the REST API for the modules",
+                    ]
+                )
+            )
+            report["satisfied"] = False
 
         # When a live LLM is configured and deterministic checks didn't already flag a fatal mismatch,
         # run an independent semantic QA comparison of requirements/modules vs built app.html.
@@ -1490,11 +1531,14 @@ async def verify_and_align_app(
                         system=(
                             "You are Reforge's Product Verification Agent. Compare the user's "
                             "`original_idea`, `requirements`, and `modules` against the built "
-                            "`app_html`. Be strict: if `app_html` is a generic workspace, todo list, "
-                            "wrong domain, or missing core interactive functionality asked for by "
-                            "the user, set `satisfied: false` and list concrete `mismatches` and "
-                            "`missing_features`. Return JSON with: satisfied (bool), "
-                            "alignment_score (0.0-1.0), summary (string), "
+                            "`app_html` (UI) and `server_mjs` (REST backend). Be strict: if `app_html` "
+                            "is a generic workspace, todo list, wrong domain, or missing core "
+                            "interactive functionality asked for by the user, set `satisfied: false` "
+                            "and list concrete `mismatches` and `missing_features`. Also set "
+                            "`satisfied: false` when `server_mjs` only simulates the REST API — the "
+                            "endpoints must be module-specific and implement real behavior, not "
+                            "documentation or placeholder responses. Return JSON with: satisfied "
+                            "(bool), alignment_score (0.0-1.0), summary (string), "
                             "requirements_checked ([{id, statement, satisfied, evidence, gap}]), "
                             "modules_checked ([{id, name, represented, evidence}]), "
                             "missing_features ([string]), mismatches ([string])."
@@ -1510,6 +1554,7 @@ async def verify_and_align_app(
                                     "missing_features": report["missing_features"],
                                 },
                                 "app_html": app_html[:26_000],
+                                "server_mjs": server_src[:12_000],
                             },
                             indent=2,
                         ),
@@ -1603,6 +1648,7 @@ async def verify_and_align_app(
             llm=llm,
             timeout_seconds=regen_timeout,
             alignment_feedback=feedback,
+            api_endpoints=extract_api_endpoints(server_src),
         )
         if new_html and new_html != app_html:
             app_html = new_html
@@ -1797,6 +1843,97 @@ async def apply_preview_chat_edit(
     return _apply_deterministic_preview_edit(current_html, instruction)
 
 
+async def generate_server_mjs(
+    *,
+    project_name: str,
+    description: str,
+    blueprint_doc: dict[str, Any],
+    llm: LLMProvider | None = None,
+    timeout_seconds: float = 45.0,
+) -> str:
+    """Generate a project-specific REST server (server.mjs) for the assembled app.
+
+    Falls back to the generic SERVER_MJS template when no LLM is configured or
+    the generated source does not look like a runnable HTTP server.
+    """
+    if llm is not None and getattr(llm, "name", "fake") != "fake":
+        modules_summary = [
+            {
+                "id": m.get("id"),
+                "name": m.get("name"),
+                "purpose": m.get("purpose"),
+                "responsibilities": m.get("responsibilities", []),
+                "provides": m.get("provides", []),
+            }
+            for m in (blueprint_doc.get("modules") or [])
+        ]
+        entities = [
+            {"name": e.get("name"), "fields": list((e.get("fields") or {}).keys()) if isinstance(e.get("fields"), dict) else e.get("fields")}
+            for e in ((blueprint_doc.get("canonical_schema") or {}).get("entities") or [])
+        ]
+        reqs = [
+            {"id": r.get("id"), "statement": str(r.get("statement") or "")}
+            for r in (blueprint_doc.get("requirements") or [])[:12]
+        ]
+        original_idea = str((blueprint_doc.get("metadata") or {}).get("idea") or description or "")
+        try:
+            payload = await asyncio.wait_for(
+                llm.complete_json(
+                    task="server_generation",
+                    system=(
+                        "You are Reforge's Backend Integrator. Write a complete, runnable Node.js "
+                        "ESM HTTP server file (`server.mjs`) implementing the REST API for the "
+                        "user's application. Requirements: import { createServer } from "
+                        "'node:http' plus fs/path from 'node:fs'/'node:path'; serve static files "
+                        "from ./public (index.html as default) with correct Content-Type headers; "
+                        "expose GET /api/health returning { status: 'ok', app: '<project name>' }; "
+                        "implement CONCRETE REST endpoints for EVERY module (list/create/update/"
+                        "delete as appropriate, e.g. POST /api/documents for a document ingestion "
+                        "module, GET /api/search?q= for a search module, POST /api/auth/login for "
+                        "auth) using in-memory arrays seeded with a few realistic sample records; "
+                        "parse JSON request bodies; return correct status codes and JSON errors; "
+                        "end with server.listen(PORT) where const PORT = "
+                        "Number(process.env.PORT || 4000). Use ONLY the Node standard library — "
+                        "no external npm imports. Real logic per module is expected (validation, "
+                        "filtering, computed fields), not stubs. "
+                        "Return JSON: {\"js\": \"...full file contents...\"}."
+                    ),
+                    user=json.dumps(
+                        {
+                            "project_name": project_name,
+                            "original_idea": original_idea,
+                            "description": description,
+                            "requirements": reqs,
+                            "modules": modules_summary,
+                            "canonical_entities": entities,
+                        },
+                        indent=2,
+                    ),
+                    schema_hint={"js": "string"},
+                    max_tokens=8192,
+                ),
+                timeout=timeout_seconds,
+            )
+            candidate = str(payload.get("js") or "").strip()
+            if "createServer" in candidate and "listen(" in candidate and "/api/" in candidate:
+                return candidate
+            log.warning("server_generation_invalid_output")
+        except (TimeoutError, LLMProviderError, ValueError, TypeError) as exc:
+            log.warning("server_generation_fallback", error=str(exc) or type(exc).__name__)
+
+    return SERVER_MJS
+
+
+def extract_api_endpoints(server_src: str) -> list[str]:
+    """Extract the /api/ routes a generated server implements (for UI wiring)."""
+    routes = set()
+    for match in re.finditer(r"['\"`](/api/[A-Za-z0-9/_:.-]+)", server_src or ""):
+        path = match.group(1).rstrip("/").split("?")[0]
+        if path and path != "/api/health":
+            routes.add(path)
+    return sorted(routes)[:24]
+
+
 async def write_runnable_app(
     root: Path,
     *,
@@ -1808,8 +1945,18 @@ async def write_runnable_app(
 ) -> list[str]:
     """Write the runnable Node HTTP server (`server.mjs`) and interactive UI (`public/app.html`)."""
     written: list[str] = []
-    (root / "server.mjs").write_text(SERVER_MJS, encoding="utf-8")
+
+    # The REST server is generated first so the UI can be wired to its real endpoints.
+    server_src = await generate_server_mjs(
+        project_name=project_name,
+        description=description,
+        blueprint_doc=blueprint_doc,
+        llm=llm,
+        timeout_seconds=timeout_seconds,
+    )
+    (root / "server.mjs").write_text(server_src, encoding="utf-8")
     written.append("server.mjs")
+    api_endpoints = extract_api_endpoints(server_src)
 
     public_dir = root / "public"
     public_dir.mkdir(parents=True, exist_ok=True)
@@ -1819,6 +1966,7 @@ async def write_runnable_app(
         blueprint_doc=blueprint_doc,
         llm=llm,
         timeout_seconds=timeout_seconds,
+        api_endpoints=api_endpoints,
     )
     (public_dir / "app.html").write_text(app_html, encoding="utf-8")
     (public_dir / "index.html").write_text(app_html, encoding="utf-8")

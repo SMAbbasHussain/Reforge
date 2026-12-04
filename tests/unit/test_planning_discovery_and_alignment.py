@@ -145,6 +145,12 @@ async def test_product_verification_detects_mismatched_todo_page_and_auto_repair
     wrong_html = _build_task_app_html(project_name="Snake", description="Wrong template")
     (ws / "public" / "app.html").write_text(wrong_html, encoding="utf-8")
     (ws / "public" / "index.html").write_text(wrong_html, encoding="utf-8")
+    # Real builds always ship a runnable REST server alongside the UI.
+    (ws / "server.mjs").write_text(
+        "import { createServer } from 'node:http';\n"
+        "createServer((req, res) => { res.end('/api/game'); }).listen(4000);\n",
+        encoding="utf-8",
+    )
 
     blueprint = {
         "project": {
