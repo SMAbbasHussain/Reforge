@@ -1,0 +1,689 @@
+{
+  "workflow_id": null,
+  "modules": {
+    "document-ingestion": [
+      {
+        "candidate_id": "cand_1fd52f4779c944ca9e8ff4cc554d810a",
+        "repository_id": "repo_141605ef877e4650b7c60edc6e7a1863",
+        "rank": 1
+      },
+      {
+        "candidate_id": "cand_7ee53c1f5c124ed6857d5d0733b2b993",
+        "repository_id": "repo_5aae861b4c1b4f6a9f96ff9a0565d2e5",
+        "rank": 2
+      },
+      {
+        "candidate_id": "cand_ed9802609c9b45adaa62aea8f270a73f",
+        "repository_id": "repo_2081907886514744aafbc352983916cb",
+        "rank": 3
+      }
+    ],
+    "search": [
+      {
+        "candidate_id": "cand_77b57c25b4f348b88972381e5f9b6c33",
+        "repository_id": "repo_595e7d31b72646a09b5055fedec45182",
+        "rank": 1
+      },
+      {
+        "candidate_id": "cand_c476e73319d44666815455fbc1d9e639",
+        "repository_id": "repo_721a44052e5e4289aca9cf52ce0a2a8b",
+        "rank": 2
+      },
+      {
+        "candidate_id": "cand_4238f93badf147e390599fe6e79903e8",
+        "repository_id": "repo_141605ef877e4650b7c60edc6e7a1863",
+        "rank": 3
+      },
+      {
+        "candidate_id": "cand_6be612c13e8b4f64be8d231cc984f9ce",
+        "repository_id": "repo_5aae861b4c1b4f6a9f96ff9a0565d2e5",
+        "rank": 4
+      },
+      {
+        "candidate_id": "cand_2867f3611b08429a835f9ece5a1278c3",
+        "repository_id": "repo_2081907886514744aafbc352983916cb",
+        "rank": 5
+      },
+      {
+        "candidate_id": "cand_f06d9dabb9ff486b9f3cde0a3acb76e7",
+        "repository_id": "repo_b54870dfd7e34790bc51e1712a8b42d4",
+        "rank": 6
+      },
+      {
+        "candidate_id": "cand_8ada036944ed4ccd86306cfcdb7971b7",
+        "repository_id": "repo_99fafda2fcae46a38f3d86477d8e7cba",
+        "rank": 7
+      },
+      {
+        "candidate_id": "cand_934f2f3ad56e45cfb07d3ea48ec5820b",
+        "repository_id": "repo_d0da2477d7334742b63f7cd751a6a53c",
+        "rank": 8
+      }
+    ],
+    "pdf-processing": [
+      {
+        "candidate_id": "cand_803a8e9705314c7c8980acfec862ca8e",
+        "repository_id": "repo_141605ef877e4650b7c60edc6e7a1863",
+        "rank": 1
+      },
+      {
+        "candidate_id": "cand_35cae2407936458bbdd94a7fe853de49",
+        "repository_id": "repo_5aae861b4c1b4f6a9f96ff9a0565d2e5",
+        "rank": 2
+      },
+      {
+        "candidate_id": "cand_da1a66858fff4ec39d287a1794ea55bc",
+        "repository_id": "repo_2081907886514744aafbc352983916cb",
+        "rank": 3
+      }
+    ],
+    "auth": [
+      {
+        "candidate_id": "cand_409f3040653849759896ef0f2e41e826",
+        "repository_id": "repo_721a44052e5e4289aca9cf52ce0a2a8b",
+        "rank": 1
+      },
+      {
+        "candidate_id": "cand_6626069154474ad6bb32ac202443a956",
+        "repository_id": "repo_5aae861b4c1b4f6a9f96ff9a0565d2e5",
+        "rank": 2
+      },
+      {
+        "candidate_id": "cand_8b4268dec60c4e4cb789f7be8b56facd",
+        "repository_id": "repo_141605ef877e4650b7c60edc6e7a1863",
+        "rank": 3
+      },
+      {
+        "candidate_id": "cand_e4dd5021709c4509bb72269932378192",
+        "repository_id": "repo_2081907886514744aafbc352983916cb",
+        "rank": 4
+      },
+      {
+        "candidate_id": "cand_a233b37bfba1459e8ce4879d8bafd7c7",
+        "repository_id": "repo_d0da2477d7334742b63f7cd751a6a53c",
+        "rank": 5
+      },
+      {
+        "candidate_id": "cand_78e5bfcaae4f488cb0d5fc8ef010cd0c",
+        "repository_id": "repo_a1db70aa507c4583a981addad65d86b2",
+        "rank": 6
+      },
+      {
+        "candidate_id": "cand_4a38e1413db640ee9329ff43ba99c9ea",
+        "repository_id": "repo_600d7fff885846f580ed9084d0b46a07",
+        "rank": 7
+      },
+      {
+        "candidate_id": "cand_90a39bf054e34a83ae110800b1ec5106",
+        "repository_id": "repo_d7ecb6b2dd3d4a778887f6664a1f423c",
+        "rank": 8
+      },
+      {
+        "candidate_id": "cand_34c4eabc83ac47ac8f25cf9880bc7cb1",
+        "repository_id": "repo_676e2bddd2ec466788d0132e0cc2a2b3",
+        "rank": 9
+      },
+      {
+        "candidate_id": "cand_14e69206e0814d4f8339301e33dc6a31",
+        "repository_id": "repo_a4790410e7da494a8f20191d02842d2d",
+        "rank": 10
+      }
+    ],
+    "rest-api": [
+      {
+        "candidate_id": "cand_081b9584c26c45599aa1acfb43b82126",
+        "repository_id": "repo_141605ef877e4650b7c60edc6e7a1863",
+        "rank": 1
+      },
+      {
+        "candidate_id": "cand_44f207de87a34303b3fa208c92597da0",
+        "repository_id": "repo_5aae861b4c1b4f6a9f96ff9a0565d2e5",
+        "rank": 2
+      },
+      {
+        "candidate_id": "cand_06a2ffb95197447db83c061e2dbfb29a",
+        "repository_id": "repo_2081907886514744aafbc352983916cb",
+        "rank": 3
+      },
+      {
+        "candidate_id": "cand_d52b064a4b194ec1b8156ebf35ccef59",
+        "repository_id": "repo_826d67ff6dc44372b0ee19389c43534f",
+        "rank": 4
+      }
+    ],
+    "web-ui": [
+      {
+        "candidate_id": "cand_56a5463d2e1d4646a23d2c1d6647523e",
+        "repository_id": "repo_0005522732ba4628a0af657ffe38409e",
+        "rank": 1
+      },
+      {
+        "candidate_id": "cand_6349406c213841879ca287b06f01a106",
+        "repository_id": "repo_141605ef877e4650b7c60edc6e7a1863",
+        "rank": 2
+      },
+      {
+        "candidate_id": "cand_6426d6a7ee66477ca5b5572276f5e679",
+        "repository_id": "repo_5aae861b4c1b4f6a9f96ff9a0565d2e5",
+        "rank": 3
+      },
+      {
+        "candidate_id": "cand_408b7721ce4a407889da4f9522d6c5b8",
+        "repository_id": "repo_2081907886514744aafbc352983916cb",
+        "rank": 4
+      }
+    ],
+    "persistence-storage": [
+      {
+        "candidate_id": "cand_6f28e67651d9450692999bf1b1ab2099",
+        "repository_id": "repo_5c7faba6625e435091527049b7d2a12b",
+        "rank": 1
+      },
+      {
+        "candidate_id": "cand_aa6e5551d5be455d90d47e5367c367bd",
+        "repository_id": "repo_141605ef877e4650b7c60edc6e7a1863",
+        "rank": 2
+      },
+      {
+        "candidate_id": "cand_ee4ad456632546fe83501257607878e6",
+        "repository_id": "repo_5aae861b4c1b4f6a9f96ff9a0565d2e5",
+        "rank": 3
+      },
+      {
+        "candidate_id": "cand_14e991cc2b614c2ea3c2ea67647e4bc4",
+        "repository_id": "repo_2081907886514744aafbc352983916cb",
+        "rank": 4
+      },
+      {
+        "candidate_id": "cand_62dc2c6f7f2a4bbdb75382d53a1743f2",
+        "repository_id": "repo_27c1ab06fdc0455fa8b115f21182d569",
+        "rank": 5
+      },
+      {
+        "candidate_id": "cand_6da4699c987b44b3b80e723ebfb3f6e3",
+        "repository_id": "repo_e138d22f926a438ca484bbb253e2bead",
+        "rank": 6
+      },
+      {
+        "candidate_id": "cand_459d5d8254f1480dbf403f0484bc7430",
+        "repository_id": "repo_cf9d5782d1d542c3b69be6e57b05962a",
+        "rank": 7
+      },
+      {
+        "candidate_id": "cand_da3000b56da64821960419bfac6c17fa",
+        "repository_id": "repo_4c35613010a9464689586eba97b0aa2c",
+        "rank": 8
+      }
+    ],
+    "testing-health": [
+      {
+        "candidate_id": "cand_387d91d22c8b480eaf37ed0654a26cf8",
+        "repository_id": "repo_141605ef877e4650b7c60edc6e7a1863",
+        "rank": 1
+      },
+      {
+        "candidate_id": "cand_fa45b8efe7dc41b8afdc30798f55cb24",
+        "repository_id": "repo_5aae861b4c1b4f6a9f96ff9a0565d2e5",
+        "rank": 2
+      },
+      {
+        "candidate_id": "cand_0dbeacd1ebaa4136bae11b0c823e59c1",
+        "repository_id": "repo_2081907886514744aafbc352983916cb",
+        "rank": 3
+      }
+    ]
+  },
+  "selection": {
+    "document-ingestion": {
+      "recommended": null,
+      "alternatives": [],
+      "confidence": 0.0,
+      "requires_approval": true,
+      "reason": "no eligible candidate found"
+    },
+    "search": {
+      "recommended": "repo_595e7d31b72646a09b5055fedec45182",
+      "alternatives": [
+        "repo_721a44052e5e4289aca9cf52ce0a2a8b"
+      ],
+      "confidence": 0.7191,
+      "requires_approval": false,
+      "reason": "Matched Full-Text Search Module capabilities (full, index, search, text); reuse via installable package (priority 2); MIT license; fit score 0.72.",
+      "declared_strategy": "extract",
+      "recommended_strategy": "package",
+      "composition_priority": 2,
+      "integration": {
+        "kind": "package",
+        "mode": "package",
+        "strategy": "package",
+        "priority": 2,
+        "rationale": "Install the upstream package (js-markdown-notes) and wire a canonical adapter.",
+        "requires_credentials": false,
+        "deployable": false,
+        "detail": {
+          "package": "js-markdown-notes",
+          "version": "1.0.0",
+          "entrypoints": [
+            "main"
+          ],
+          "install": "npm install js-markdown-notes"
+        }
+      }
+    },
+    "pdf-processing": {
+      "recommended": null,
+      "alternatives": [],
+      "confidence": 0.0,
+      "requires_approval": true,
+      "reason": "no eligible candidate found"
+    },
+    "auth": {
+      "recommended": "repo_721a44052e5e4289aca9cf52ce0a2a8b",
+      "alternatives": [],
+      "confidence": 0.6356,
+      "requires_approval": false,
+      "reason": "Matched Authentication & Authorization Module capabilities (manage); reuse via installable package (priority 2); MIT license; fit score 0.64.",
+      "declared_strategy": "package",
+      "recommended_strategy": "package",
+      "composition_priority": 2,
+      "integration": {
+        "kind": "package",
+        "mode": "package",
+        "strategy": "package",
+        "priority": 2,
+        "rationale": "Install the upstream package (bookmark-manager) and wire a canonical adapter.",
+        "requires_credentials": false,
+        "deployable": false,
+        "detail": {
+          "package": "bookmark-manager",
+          "version": "1.0.0",
+          "entrypoints": [
+            "main"
+          ],
+          "install": "npm install bookmark-manager"
+        }
+      }
+    },
+    "rest-api": {
+      "recommended": null,
+      "alternatives": [],
+      "confidence": 0.0,
+      "requires_approval": true,
+      "reason": "no eligible candidate found"
+    },
+    "web-ui": {
+      "recommended": "repo_0005522732ba4628a0af657ffe38409e",
+      "alternatives": [],
+      "confidence": 0.6825,
+      "requires_approval": false,
+      "reason": "Matched Web UI Module capabilities (browser, minimal, page); reuse via installable package (priority 2); MIT license; fit score 0.68.",
+      "declared_strategy": "package",
+      "recommended_strategy": "package",
+      "composition_priority": 2,
+      "integration": {
+        "kind": "package",
+        "mode": "package",
+        "strategy": "package",
+        "priority": 2,
+        "rationale": "Install the upstream package (stage-browser) and wire a canonical adapter.",
+        "requires_credentials": false,
+        "deployable": false,
+        "detail": {
+          "package": "stage-browser",
+          "version": "0.5.1",
+          "entrypoints": [
+            "main"
+          ],
+          "install": "npm install stage-browser"
+        }
+      }
+    },
+    "persistence-storage": {
+      "recommended": "repo_5c7faba6625e435091527049b7d2a12b",
+      "alternatives": [],
+      "confidence": 0.711,
+      "requires_approval": false,
+      "reason": "Matched Persistence & Storage Layer capabilities (persistence, storage); reuse via SDK / client library (priority 2); Apache-2.0 license; 1 stars; fit score 0.71.",
+      "declared_strategy": "package",
+      "recommended_strategy": "package",
+      "composition_priority": 2,
+      "integration": {
+        "kind": "sdk",
+        "mode": "sdk",
+        "strategy": "package",
+        "priority": 2,
+        "rationale": "Install the upstream SDK (@richardmcquiston01/storage-adapters) and wire a canonical adapter.",
+        "requires_credentials": false,
+        "deployable": false,
+        "detail": {
+          "package": "@richardmcquiston01/storage-adapters",
+          "version": "1.0.0",
+          "entrypoints": [
+            "main",
+            "module",
+            "exports",
+            "types"
+          ],
+          "install": "npm install @richardmcquiston01/storage-adapters"
+        }
+      }
+    },
+    "testing-health": {
+      "recommended": null,
+      "alternatives": [],
+      "confidence": 0.0,
+      "requires_approval": true,
+      "reason": "no eligible candidate found"
+    }
+  },
+  "budgets": {
+    "document-ingestion": {
+      "queries": 6,
+      "candidates": 0,
+      "api_inspections": 2,
+      "clones": 0,
+      "exhausted": false,
+      "notes": []
+    },
+    "search": {
+      "queries": 2,
+      "candidates": 0,
+      "api_inspections": 7,
+      "clones": 1,
+      "exhausted": false,
+      "notes": []
+    },
+    "pdf-processing": {
+      "queries": 6,
+      "candidates": 0,
+      "api_inspections": 2,
+      "clones": 0,
+      "exhausted": false,
+      "notes": []
+    },
+    "auth": {
+      "queries": 2,
+      "candidates": 0,
+      "api_inspections": 9,
+      "clones": 1,
+      "exhausted": false,
+      "notes": []
+    },
+    "rest-api": {
+      "queries": 6,
+      "candidates": 0,
+      "api_inspections": 2,
+      "clones": 0,
+      "exhausted": false,
+      "notes": []
+    },
+    "web-ui": {
+      "queries": 6,
+      "candidates": 0,
+      "api_inspections": 3,
+      "clones": 1,
+      "exhausted": false,
+      "notes": []
+    },
+    "persistence-storage": {
+      "queries": 2,
+      "candidates": 0,
+      "api_inspections": 6,
+      "clones": 1,
+      "exhausted": false,
+      "notes": []
+    },
+    "testing-health": {
+      "queries": 6,
+      "candidates": 0,
+      "api_inspections": 2,
+      "clones": 0,
+      "exhausted": false,
+      "notes": []
+    }
+  },
+  "reuse_plans": {
+    "document-ingestion": {
+      "module_id": "document-ingestion",
+      "mode": "none",
+      "priority": 6,
+      "strategy": "package",
+      "dependency": null,
+      "reason": "The declared installable package dependencies outrank every inspected candidate surface; keep the package composition.",
+      "integration": {
+        "mode": "none",
+        "priority": 6,
+        "attribution_required": false,
+        "reason": "The declared installable package dependencies outrank every inspected candidate surface; keep the package composition.",
+        "evidence": [],
+        "generated_reason": "The declared installable package dependencies outrank every inspected candidate surface; keep the package composition."
+      }
+    },
+    "search": {
+      "module_id": "search",
+      "mode": "package",
+      "priority": 2,
+      "strategy": "package",
+      "dependency": {
+        "name": "js-markdown-notes",
+        "version": "1.0.0"
+      },
+      "reason": "Install the upstream package (js-markdown-notes) and wire a canonical adapter.",
+      "integration": {
+        "mode": "package",
+        "priority": 2,
+        "repository_url": "https://github.com/Subhanmalik138/js-markdown-notes",
+        "repository_id": "repo_595e7d31b72646a09b5055fedec45182",
+        "license_spdx": "MIT",
+        "auth": "none",
+        "attribution_required": true,
+        "reason": "Install the upstream package (js-markdown-notes) and wire a canonical adapter.",
+        "evidence": [
+          "package manifest publishes js-markdown-notes@1.0.0",
+          "entry points: main"
+        ],
+        "dependency_name": "js-markdown-notes",
+        "dependency_version": "1.0.0"
+      }
+    },
+    "pdf-processing": {
+      "module_id": "pdf-processing",
+      "mode": "none",
+      "priority": 6,
+      "strategy": "generate",
+      "dependency": null,
+      "reason": "No eligible candidate exposed a hosted API, SDK/package, deployable service or reusable source, so generation is the only remaining option.",
+      "integration": {
+        "mode": "none",
+        "priority": 6,
+        "attribution_required": false,
+        "reason": "No eligible candidate exposed a hosted API, SDK/package, deployable service or reusable source, so generation is the only remaining option.",
+        "evidence": [],
+        "generated_reason": "No eligible candidate exposed a hosted API, SDK/package, deployable service or reusable source, so generation is the only remaining option."
+      }
+    },
+    "auth": {
+      "module_id": "auth",
+      "mode": "package",
+      "priority": 2,
+      "strategy": "package",
+      "dependency": {
+        "name": "bookmark-manager",
+        "version": "1.0.0"
+      },
+      "reason": "Install the upstream package (bookmark-manager) and wire a canonical adapter.",
+      "integration": {
+        "mode": "package",
+        "priority": 2,
+        "repository_url": "https://github.com/Subhanmalik138/js-bookmark-manager",
+        "repository_id": "repo_721a44052e5e4289aca9cf52ce0a2a8b",
+        "license_spdx": "MIT",
+        "auth": "none",
+        "attribution_required": true,
+        "reason": "Install the upstream package (bookmark-manager) and wire a canonical adapter.",
+        "evidence": [
+          "package manifest publishes bookmark-manager@1.0.0",
+          "entry points: main"
+        ],
+        "dependency_name": "bookmark-manager",
+        "dependency_version": "1.0.0"
+      }
+    },
+    "rest-api": {
+      "module_id": "rest-api",
+      "mode": "none",
+      "priority": 6,
+      "strategy": "package",
+      "dependency": null,
+      "reason": "The declared installable package dependencies outrank every inspected candidate surface; keep the package composition.",
+      "integration": {
+        "mode": "none",
+        "priority": 6,
+        "attribution_required": false,
+        "reason": "The declared installable package dependencies outrank every inspected candidate surface; keep the package composition.",
+        "evidence": [],
+        "generated_reason": "The declared installable package dependencies outrank every inspected candidate surface; keep the package composition."
+      }
+    },
+    "web-ui": {
+      "module_id": "web-ui",
+      "mode": "package",
+      "priority": 2,
+      "strategy": "package",
+      "dependency": {
+        "name": "stage-browser",
+        "version": "0.5.1"
+      },
+      "reason": "Install the upstream package (stage-browser) and wire a canonical adapter.",
+      "integration": {
+        "mode": "package",
+        "priority": 2,
+        "repository_url": "https://github.com/andrewckor/stage-browser",
+        "repository_id": "repo_0005522732ba4628a0af657ffe38409e",
+        "license_spdx": "MIT",
+        "auth": "none",
+        "attribution_required": true,
+        "reason": "Install the upstream package (stage-browser) and wire a canonical adapter.",
+        "evidence": [
+          "package manifest publishes stage-browser@0.5.1",
+          "entry points: main"
+        ],
+        "dependency_name": "stage-browser",
+        "dependency_version": "0.5.1"
+      }
+    },
+    "persistence-storage": {
+      "module_id": "persistence-storage",
+      "mode": "sdk",
+      "priority": 2,
+      "strategy": "package",
+      "dependency": {
+        "name": "@richardmcquiston01/storage-adapters",
+        "version": "1.0.0"
+      },
+      "reason": "Install the upstream SDK (@richardmcquiston01/storage-adapters) and wire a canonical adapter.",
+      "integration": {
+        "mode": "sdk",
+        "priority": 2,
+        "repository_url": "https://github.com/RichardMcQuiston01/storage-adapters",
+        "repository_id": "repo_5c7faba6625e435091527049b7d2a12b",
+        "license_spdx": "Apache-2.0",
+        "auth": "none",
+        "attribution_required": true,
+        "reason": "Install the upstream SDK (@richardmcquiston01/storage-adapters) and wire a canonical adapter.",
+        "evidence": [
+          "package manifest publishes @richardmcquiston01/storage-adapters@1.0.0",
+          "entry points: main, module, exports, types",
+          "manifest or README describes an SDK / client library"
+        ],
+        "dependency_name": "@richardmcquiston01/storage-adapters",
+        "dependency_version": "1.0.0"
+      }
+    },
+    "testing-health": {
+      "module_id": "testing-health",
+      "mode": "none",
+      "priority": 6,
+      "strategy": "package",
+      "dependency": null,
+      "reason": "The declared installable package dependencies outrank every inspected candidate surface; keep the package composition.",
+      "integration": {
+        "mode": "none",
+        "priority": 6,
+        "attribution_required": false,
+        "reason": "The declared installable package dependencies outrank every inspected candidate surface; keep the package composition.",
+        "evidence": [],
+        "generated_reason": "The declared installable package dependencies outrank every inspected candidate surface; keep the package composition."
+      }
+    }
+  },
+  "reuse_changes": [
+    {
+      "module_id": "document-ingestion",
+      "from_strategy": "package",
+      "to_strategy": "package",
+      "mode": "none",
+      "priority": 6,
+      "reason": "The declared installable package dependencies outrank every inspected candidate surface; keep the package composition."
+    },
+    {
+      "module_id": "search",
+      "from_strategy": "extract",
+      "to_strategy": "package",
+      "mode": "package",
+      "priority": 2,
+      "reason": "Install the upstream package (js-markdown-notes) and wire a canonical adapter."
+    },
+    {
+      "module_id": "pdf-processing",
+      "from_strategy": "adapt_pattern",
+      "to_strategy": "generate",
+      "mode": "none",
+      "priority": 6,
+      "reason": "No eligible candidate exposed a hosted API, SDK/package, deployable service or reusable source, so generation is the only remaining option."
+    },
+    {
+      "module_id": "auth",
+      "from_strategy": "package",
+      "to_strategy": "package",
+      "mode": "package",
+      "priority": 2,
+      "reason": "Install the upstream package (bookmark-manager) and wire a canonical adapter."
+    },
+    {
+      "module_id": "rest-api",
+      "from_strategy": "package",
+      "to_strategy": "package",
+      "mode": "none",
+      "priority": 6,
+      "reason": "The declared installable package dependencies outrank every inspected candidate surface; keep the package composition."
+    },
+    {
+      "module_id": "web-ui",
+      "from_strategy": "package",
+      "to_strategy": "package",
+      "mode": "package",
+      "priority": 2,
+      "reason": "Install the upstream package (stage-browser) and wire a canonical adapter."
+    },
+    {
+      "module_id": "persistence-storage",
+      "from_strategy": "package",
+      "to_strategy": "package",
+      "mode": "sdk",
+      "priority": 2,
+      "reason": "Install the upstream SDK (@richardmcquiston01/storage-adapters) and wire a canonical adapter."
+    },
+    {
+      "module_id": "testing-health",
+      "from_strategy": "package",
+      "to_strategy": "package",
+      "mode": "none",
+      "priority": 6,
+      "reason": "The declared installable package dependencies outrank every inspected candidate surface; keep the package composition."
+    }
+  ],
+  "blueprint_version_id": "bpv_36d23b7a647c4f20869358be077d7557",
+  "blueprint_version": 2,
+  "requires_approval": true
+}

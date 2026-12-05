@@ -1,0 +1,755 @@
+{
+  "risks": [],
+  "modules": [
+    {
+      "id": "document-ingestion",
+      "name": "Document Ingestion Module",
+      "status": "proposed",
+      "purpose": "Accept uploads of PDF, DOCX, images and plain text files, validate them as virus-free, and extract metadata.",
+      "contract": null,
+      "provides": [],
+      "requires": [],
+      "integration": null,
+      "responsibilities": [
+        "Accept multipart file uploads via API",
+        "Validate file type and size limits",
+        "Run virus scanning (e.g., ClamAV via clamav-java / clamd client)",
+        "Extract metadata (title, author, page count, MIME type, checksum) using Apache Tika",
+        "Persist document records and store binaries in storage backend (local disk or S3-compatible)",
+        "Emit document-created events for indexing"
+      ],
+      "composition_strategy": "package",
+      "package_dependencies": [
+        "@aws-sdk/client-s3"
+      ],
+      "technology_constraints": [],
+      "functional_requirements": [],
+      "candidate_repository_ids": [],
+      "non_functional_requirements": []
+    },
+    {
+      "id": "search",
+      "name": "Full-Text Search Module",
+      "status": "proposed",
+      "purpose": "Provide indexing, query parsing and relevance-ranked full-text search over ingested documents.",
+      "contract": null,
+      "provides": [],
+      "requires": [],
+      "integration": null,
+      "responsibilities": [
+        "Consume document.created/updated/deleted events and update the index",
+        "Extract plain text from documents (via Tika / PDF module)",
+        "Parse and validate user queries (field queries, phrases, boolean operators)",
+        "Rank results by relevance (BM25)",
+        "Return paginated, snippet-annotated results"
+      ],
+      "composition_strategy": "extract",
+      "package_dependencies": [],
+      "technology_constraints": [],
+      "functional_requirements": [],
+      "candidate_repository_ids": [],
+      "non_functional_requirements": []
+    },
+    {
+      "id": "pdf-processing",
+      "name": "PDF Processing Module",
+      "status": "proposed",
+      "purpose": "Render page thumbnails, extract text, and merge/split PDF documents.",
+      "contract": null,
+      "provides": [],
+      "requires": [],
+      "integration": null,
+      "responsibilities": [
+        "Render PDF pages to PNG/JPEG thumbnails",
+        "Extract text per page and per document",
+        "Merge multiple PDFs into one",
+        "Split a PDF into page ranges or single pages",
+        "Serve generated thumbnails to the web UI and API"
+      ],
+      "composition_strategy": "adapt_pattern",
+      "package_dependencies": [],
+      "technology_constraints": [],
+      "functional_requirements": [],
+      "candidate_repository_ids": [],
+      "non_functional_requirements": []
+    },
+    {
+      "id": "auth",
+      "name": "Authentication & Authorization Module",
+      "status": "proposed",
+      "purpose": "Manage users, roles, sessions and API tokens; enforce access control across the platform.",
+      "contract": null,
+      "provides": [],
+      "requires": [],
+      "integration": null,
+      "responsibilities": [
+        "User registration, credential storage (bcrypt/argon2 hashing)",
+        "Role-based access control (admin, editor, viewer)",
+        "Session creation/validation/expiry for web UI",
+        "API token issuance, validation and revocation",
+        "Permission checks on documents and admin operations"
+      ],
+      "composition_strategy": "package",
+      "package_dependencies": [
+        "drizzle-orm"
+      ],
+      "technology_constraints": [],
+      "functional_requirements": [],
+      "candidate_repository_ids": [],
+      "non_functional_requirements": []
+    },
+    {
+      "id": "rest-api",
+      "name": "REST API Layer",
+      "status": "proposed",
+      "purpose": "Expose all platform capabilities over HTTP with pagination, validation and consistent error handling.",
+      "contract": null,
+      "provides": [],
+      "requires": [],
+      "integration": null,
+      "responsibilities": [
+        "Route HTTP requests to ingestion, search, PDF and auth modules",
+        "Enforce authentication/authorization on endpoints",
+        "Standard pagination (page, pageSize, total) and filtering",
+        "Consistent JSON error responses with status codes",
+        "Expose /health and /ready endpoints",
+        "Serve OpenAPI/Swagger documentation"
+      ],
+      "composition_strategy": "package",
+      "package_dependencies": [
+        "drizzle-orm"
+      ],
+      "technology_constraints": [],
+      "functional_requirements": [],
+      "candidate_repository_ids": [],
+      "non_functional_requirements": []
+    },
+    {
+      "id": "web-ui",
+      "name": "Web UI Module",
+      "status": "proposed",
+      "purpose": "Minimal browser interface for document listing, uploading and searching.",
+      "contract": null,
+      "provides": [],
+      "requires": [],
+      "integration": null,
+      "responsibilities": [
+        "Document list view with pagination and thumbnails",
+        "Upload form with progress and validation feedback",
+        "Search page with query input and ranked results with snippets",
+        "Login page and session handling",
+        "Consume REST API exclusively (no direct backend access)"
+      ],
+      "composition_strategy": "package",
+      "package_dependencies": [
+        "drizzle-orm"
+      ],
+      "technology_constraints": [],
+      "functional_requirements": [],
+      "candidate_repository_ids": [],
+      "non_functional_requirements": []
+    },
+    {
+      "id": "persistence-storage",
+      "name": "Persistence & Storage Layer",
+      "status": "proposed",
+      "purpose": "Shared infrastructure for relational metadata storage and binary object storage.",
+      "contract": null,
+      "provides": [],
+      "requires": [],
+      "integration": null,
+      "responsibilities": [
+        "Relational storage for documents, users, roles, sessions, tokens (PostgreSQL)",
+        "Object storage for file binaries (local filesystem or MinIO/S3)",
+        "Migrations and schema management",
+        "Event bus for inter-module document events"
+      ],
+      "composition_strategy": "package",
+      "package_dependencies": [
+        "@aws-sdk/client-s3"
+      ],
+      "technology_constraints": [],
+      "functional_requirements": [],
+      "candidate_repository_ids": [],
+      "non_functional_requirements": []
+    },
+    {
+      "id": "testing-health",
+      "name": "Testing & Operational Module",
+      "status": "proposed",
+      "purpose": "Unit/integration tests for core modules plus health/readiness endpoints for runnability.",
+      "contract": null,
+      "provides": [],
+      "requires": [],
+      "integration": null,
+      "responsibilities": [
+        "Unit tests for ingestion validation, search ranking, PDF operations, auth logic",
+        "Integration tests for REST API endpoints",
+        "Health (/health) and readiness (/ready) probes",
+        "Docker Compose setup for one-command startup"
+      ],
+      "composition_strategy": "package",
+      "package_dependencies": [
+        "zod"
+      ],
+      "technology_constraints": [],
+      "functional_requirements": [],
+      "candidate_repository_ids": [],
+      "non_functional_requirements": []
+    }
+  ],
+  "project": {
+    "name": "DocuVault Document Platform",
+    "targets": [
+      "web"
+    ],
+    "constraints": {
+      "delivery": "single runnable app",
+      "language": "python",
+      "target_license": "PROPRIETARY"
+    },
+    "description": "A self-hosted enterprise document management platform that combines secure ingestion, full-text search, PDF processing, and role-based access control behind a unified REST API and lightweight web UI."
+  },
+  "approval": null,
+  "metadata": {
+    "idea": "Build a self-hosted enterprise document management platform called DocuVault. It must integrate multiple independent modules into one application: (1) a document ingestion module that accepts uploads of PDF, DOCX, images and plain text with virus-free validation and metadata extraction; (2) a full-text search module with indexing, query parsing and relevance ranking; (3) a PDF processing module that renders page thumbnails, extracts text and merges/splits documents; (4) an authentication and authorization module with users, roles, sessions and API tokens; (5) a REST API layer exposing all of this over HTTP with pagination and error handling; (6) a minimal web UI with document list, upload form and search page. The final app must be runnable, expose health endpoints, and include unit tests for the core modules. Reuse existing open-source libraries and GitHub repositories for the heavy lifting (PDF parsing, text extraction, search indexing) instead of writing those capabilities from scratch.",
+    "generated_by": "planning-agent",
+    "presentation": {
+      "project_title": "DocuVault Document Platform",
+      "risks_heading": "Risks & Considerations",
+      "review_heading": "Review DocuVault",
+      "modules_heading": "Modules",
+      "project_summary": "A self-hosted enterprise document management platform that combines secure ingestion, full-text search, PDF processing, and role-based access control behind a unified REST API and lightweight web UI.",
+      "overview_heading": "Platform Overview",
+      "questions_heading": "Open Questions",
+      "review_subheading": "Confirm the scope, requirements, and module breakdown before generating the build plan.",
+      "modules_subheading": "Independent components composed into a single runnable application.",
+      "requirements_heading": "Requirements",
+      "requirements_subheading": "Acceptance criteria for ingestion, validation, metadata, and search behavior."
+    },
+    "user_repositories": [
+      "https://github.com/pymupdf/PyMuPDF",
+      "https://github.com/pdm-project/pdm",
+      "https://github.com/fastapi/fastapi"
+    ]
+  },
+  "architecture": {
+    "stack": {
+      "auth": "@fastify/jwt for API tokens, @fastify/session + Redis for browser sessions, argon2 for password hashing, RBAC enforced via Fastify preHandler hooks",
+      "queue": "BullMQ + Redis for async ingestion/pipeline jobs (scan, extract, index)",
+      "webUI": "React 18 + Vite + TypeScript, served as static assets by Fastify",
+      "runtime": "Node.js 20 LTS",
+      "testing": "Vitest + Supertest for unit/integration tests, Testcontainers for Postgres/OpenSearch/MinIO",
+      "database": "PostgreSQL 15 (users, roles, sessions, API tokens, document metadata) via Prisma ORM",
+      "delivery": "single runnable app",
+      "language": "python",
+      "framework": "Fastify (REST API layer, plugins, schema validation)",
+      "deployment": "Docker Compose (app, postgres, redis, minio, opensearch, clamav), Helm chart optional for Kubernetes",
+      "validation": "zod for request/schema validation, file-type for magic-byte MIME sniffing",
+      "searchEngine": "OpenSearch (self-hosted) with official @opensearch-project/opensearch client; index mapping, query parsing via search-template DSL, BM25 relevance ranking",
+      "objectStorage": "MinIO (S3-compatible, self-hosted) for binary document storage",
+      "observability": "pino logging, /health and /ready endpoints (liveness: process; readiness: DB, Redis, OpenSearch, MinIO, clamd checks)",
+      "pdfProcessing": "pdf-lib (merge/split), pdfjs-dist (text extraction, page rendering), sharp for thumbnail image resizing",
+      "virusScanning": "clamscan npm client against self-hosted ClamAV daemon (clamd)",
+      "package_manager": "npm",
+      "docxAndTextExtraction": "mammoth (DOCX to text/HTML), plain text passthrough"
+    },
+    "interfaces": [],
+    "data_models": [
+      "User",
+      "Session",
+      "AuditEvent"
+    ],
+    "directory_structure": [
+      "src/modules",
+      "src/contracts",
+      "src/shared",
+      "tests"
+    ],
+    "integration_strategy": "composition_spectrum"
+  },
+  "requirements": [
+    {
+      "id": "req-001",
+      "type": "functional",
+      "source": "inferred",
+      "priority": "should",
+      "statement": "The document ingestion module shall accept uploads of PDF, DOCX, image (e.g., PNG/JPEG) and plain text files.",
+      "confidence": 0.6,
+      "approval_status": "pending",
+      "acceptance_criteria": [
+        {
+          "id": "ac-1-1",
+          "statement": "The document ingestion module shall accept uploads of PDF, DOCX, image (e.g., PNG/JPEG) and plain text files. is verified by an automated test"
+        }
+      ]
+    },
+    {
+      "id": "req-001-ac1",
+      "type": "functional",
+      "source": "inferred",
+      "priority": "should",
+      "statement": "Acceptance: Uploading a valid file of each supported type (PDF, DOCX, image, plain text) returns a success response and stores the document; uploading an unsupported type is rejected with a clear error.",
+      "confidence": 0.6,
+      "approval_status": "pending",
+      "acceptance_criteria": [
+        {
+          "id": "ac-2-1",
+          "statement": "Acceptance: Uploading a valid file of each supported type (PDF, DOCX, image, plain text) returns a success response and stores the document; uploading an unsupported type is rejected with a clear error. is verified by an automated test"
+        }
+      ]
+    },
+    {
+      "id": "req-002",
+      "type": "functional",
+      "source": "inferred",
+      "priority": "should",
+      "statement": "The ingestion module shall validate uploaded files are virus-free before storage.",
+      "confidence": 0.6,
+      "approval_status": "pending",
+      "acceptance_criteria": [
+        {
+          "id": "ac-3-1",
+          "statement": "The ingestion module shall validate uploaded files are virus-free before storage. is verified by an automated test"
+        }
+      ]
+    },
+    {
+      "id": "req-002-ac1",
+      "type": "functional",
+      "source": "inferred",
+      "priority": "should",
+      "statement": "Acceptance: A file flagged as infected (e.g., EICAR test file) is rejected and not stored; clean files pass validation.",
+      "confidence": 0.6,
+      "approval_status": "pending",
+      "acceptance_criteria": [
+        {
+          "id": "ac-4-1",
+          "statement": "Acceptance: A file flagged as infected (e.g., EICAR test file) is rejected and not stored; clean files pass validation. is verified by an automated test"
+        }
+      ]
+    },
+    {
+      "id": "req-003",
+      "type": "functional",
+      "source": "inferred",
+      "priority": "should",
+      "statement": "The ingestion module shall extract and store document metadata (e.g., filename, type, size, upload date, extracted text).",
+      "confidence": 0.6,
+      "approval_status": "pending",
+      "acceptance_criteria": [
+        {
+          "id": "ac-5-1",
+          "statement": "The ingestion module shall extract and store document metadata (e.g., filename, type, size, upload date, extracted text). is verified by an automated test"
+        }
+      ]
+    },
+    {
+      "id": "req-003-ac1",
+      "type": "functional",
+      "source": "inferred",
+      "priority": "should",
+      "statement": "Acceptance: After upload, metadata for the document is retrievable via the API and matches the uploaded file's properties.",
+      "confidence": 0.6,
+      "approval_status": "pending",
+      "acceptance_criteria": [
+        {
+          "id": "ac-6-1",
+          "statement": "Acceptance: After upload, metadata for the document is retrievable via the API and matches the uploaded file's properties. is verified by an automated test"
+        }
+      ]
+    },
+    {
+      "id": "req-004",
+      "type": "functional",
+      "source": "inferred",
+      "priority": "should",
+      "statement": "The full-text search module shall index ingested documents and support query parsing with relevance-ranked results.",
+      "confidence": 0.6,
+      "approval_status": "pending",
+      "acceptance_criteria": [
+        {
+          "id": "ac-7-1",
+          "statement": "The full-text search module shall index ingested documents and support query parsing with relevance-ranked results. is verified by an automated test"
+        }
+      ]
+    },
+    {
+      "id": "req-004-ac1",
+      "type": "functional",
+      "source": "inferred",
+      "priority": "should",
+      "statement": "Acceptance: A search for a term present in an uploaded document returns that document ranked by relevance; queries with invalid syntax return a handled error rather than a crash.",
+      "confidence": 0.6,
+      "approval_status": "pending",
+      "acceptance_criteria": [
+        {
+          "id": "ac-8-1",
+          "statement": "Acceptance: A search for a term present in an uploaded document returns that document ranked by relevance; queries with invalid syntax return a handled error rather than a crash. is verified by an automated test"
+        }
+      ]
+    },
+    {
+      "id": "req-005",
+      "type": "functional",
+      "source": "inferred",
+      "priority": "should",
+      "statement": "The PDF processing module shall render page thumbnails, extract text, and merge/split PDF documents.",
+      "confidence": 0.6,
+      "approval_status": "pending",
+      "acceptance_criteria": [
+        {
+          "id": "ac-9-1",
+          "statement": "The PDF processing module shall render page thumbnails, extract text, and merge/split PDF documents. is verified by an automated test"
+        }
+      ]
+    },
+    {
+      "id": "req-005-ac1",
+      "type": "functional",
+      "source": "inferred",
+      "priority": "should",
+      "statement": "Acceptance: For a multi-page PDF, thumbnails are generated per page, text is extracted, and merge/split operations produce valid PDFs whose page counts match the operation.",
+      "confidence": 0.6,
+      "approval_status": "pending",
+      "acceptance_criteria": [
+        {
+          "id": "ac-10-1",
+          "statement": "Acceptance: For a multi-page PDF, thumbnails are generated per page, text is extracted, and merge/split operations produce valid PDFs whose page counts match the operation. is verified by an automated test"
+        }
+      ]
+    },
+    {
+      "id": "req-006",
+      "type": "functional",
+      "source": "inferred",
+      "priority": "should",
+      "statement": "The authentication and authorization module shall support users, roles, sessions and API tokens.",
+      "confidence": 0.6,
+      "approval_status": "pending",
+      "acceptance_criteria": [
+        {
+          "id": "ac-11-1",
+          "statement": "The authentication and authorization module shall support users, roles, sessions and API tokens. is verified by an automated test"
+        }
+      ]
+    },
+    {
+      "id": "req-006-ac1",
+      "type": "functional",
+      "source": "inferred",
+      "priority": "should",
+      "statement": "Acceptance: A user can register/login, receive a session; API tokens can be created and used to authenticate API calls; unauthorized access to protected endpoints returns 401/403.",
+      "confidence": 0.6,
+      "approval_status": "pending",
+      "acceptance_criteria": [
+        {
+          "id": "ac-12-1",
+          "statement": "Acceptance: A user can register/login, receive a session; API tokens can be created and used to authenticate API calls; unauthorized access to protected endpoints returns 401/403. is verified by an automated test"
+        }
+      ]
+    },
+    {
+      "id": "req-007",
+      "type": "functional",
+      "source": "inferred",
+      "priority": "should",
+      "statement": "A REST API layer shall expose ingestion, search, PDF processing and document management over HTTP with pagination and consistent error handling.",
+      "confidence": 0.6,
+      "approval_status": "pending",
+      "acceptance_criteria": [
+        {
+          "id": "ac-13-1",
+          "statement": "A REST API layer shall expose ingestion, search, PDF processing and document management over HTTP with pagination and consistent error handling. is verified by an automated test"
+        }
+      ]
+    },
+    {
+      "id": "req-007-ac1",
+      "type": "functional",
+      "source": "inferred",
+      "priority": "should",
+      "statement": "Acceptance: All list endpoints support pagination parameters (e.g., page/size) and return standard error responses (correct HTTP status codes and error bodies) for invalid requests.",
+      "confidence": 0.6,
+      "approval_status": "pending",
+      "acceptance_criteria": [
+        {
+          "id": "ac-14-1",
+          "statement": "Acceptance: All list endpoints support pagination parameters (e.g., page/size) and return standard error responses (correct HTTP status codes and error bodies) for invalid requests. is verified by an automated test"
+        }
+      ]
+    },
+    {
+      "id": "req-008",
+      "type": "functional",
+      "source": "inferred",
+      "priority": "should",
+      "statement": "A minimal web UI shall provide a document list, an upload form and a search page.",
+      "confidence": 0.6,
+      "approval_status": "pending",
+      "acceptance_criteria": [
+        {
+          "id": "ac-15-1",
+          "statement": "A minimal web UI shall provide a document list, an upload form and a search page. is verified by an automated test"
+        }
+      ]
+    },
+    {
+      "id": "req-008-ac1",
+      "type": "functional",
+      "source": "inferred",
+      "priority": "should",
+      "statement": "Acceptance: The UI displays uploaded documents, allows uploading a file that appears in the list, and allows searching with results displayed.",
+      "confidence": 0.6,
+      "approval_status": "pending",
+      "acceptance_criteria": [
+        {
+          "id": "ac-16-1",
+          "statement": "Acceptance: The UI displays uploaded documents, allows uploading a file that appears in the list, and allows searching with results displayed. is verified by an automated test"
+        }
+      ]
+    },
+    {
+      "id": "req-009",
+      "type": "functional",
+      "source": "inferred",
+      "priority": "should",
+      "statement": "The application shall be self-hosted and runnable as a single integrated application combining all modules.",
+      "confidence": 0.6,
+      "approval_status": "pending",
+      "acceptance_criteria": [
+        {
+          "id": "ac-17-1",
+          "statement": "The application shall be self-hosted and runnable as a single integrated application combining all modules. is verified by an automated test"
+        }
+      ]
+    },
+    {
+      "id": "req-009-ac1",
+      "type": "functional",
+      "source": "inferred",
+      "priority": "should",
+      "statement": "Acceptance: Following the documented run instructions, the full application starts locally and all modules are reachable through one deployment.",
+      "confidence": 0.6,
+      "approval_status": "pending",
+      "acceptance_criteria": [
+        {
+          "id": "ac-18-1",
+          "statement": "Acceptance: Following the documented run instructions, the full application starts locally and all modules are reachable through one deployment. is verified by an automated test"
+        }
+      ]
+    },
+    {
+      "id": "req-010",
+      "type": "functional",
+      "source": "inferred",
+      "priority": "should",
+      "statement": "The application shall expose health endpoints for monitoring.",
+      "confidence": 0.6,
+      "approval_status": "pending",
+      "acceptance_criteria": [
+        {
+          "id": "ac-19-1",
+          "statement": "The application shall expose health endpoints for monitoring. is verified by an automated test"
+        }
+      ]
+    },
+    {
+      "id": "req-010-ac1",
+      "type": "functional",
+      "source": "inferred",
+      "priority": "should",
+      "statement": "Acceptance: A health endpoint (e.g., /health) returns a 200 status with health status information when the app is running.",
+      "confidence": 0.6,
+      "approval_status": "pending",
+      "acceptance_criteria": [
+        {
+          "id": "ac-20-1",
+          "statement": "Acceptance: A health endpoint (e.g., /health) returns a 200 status with health status information when the app is running. is verified by an automated test"
+        }
+      ]
+    },
+    {
+      "id": "req-011",
+      "type": "functional",
+      "source": "inferred",
+      "priority": "should",
+      "statement": "Core modules (ingestion, search, PDF processing, auth) shall have unit tests.",
+      "confidence": 0.6,
+      "approval_status": "pending",
+      "acceptance_criteria": [
+        {
+          "id": "ac-21-1",
+          "statement": "Core modules (ingestion, search, PDF processing, auth) shall have unit tests. is verified by an automated test"
+        }
+      ]
+    },
+    {
+      "id": "req-011-ac1",
+      "type": "functional",
+      "source": "inferred",
+      "priority": "should",
+      "statement": "Acceptance: Running the test suite executes unit tests covering each core module and they pass.",
+      "confidence": 0.6,
+      "approval_status": "pending",
+      "acceptance_criteria": [
+        {
+          "id": "ac-22-1",
+          "statement": "Acceptance: Running the test suite executes unit tests covering each core module and they pass. is verified by an automated test"
+        }
+      ]
+    },
+    {
+      "id": "req-012",
+      "type": "functional",
+      "source": "inferred",
+      "priority": "should",
+      "statement": "Heavy-lifting capabilities (PDF parsing, text extraction, search indexing, virus scanning) shall reuse existing open-source libraries/repositories rather than custom implementations.",
+      "confidence": 0.6,
+      "approval_status": "pending",
+      "acceptance_criteria": [
+        {
+          "id": "ac-23-1",
+          "statement": "Heavy-lifting capabilities (PDF parsing, text extraction, search indexing, virus scanning) shall reuse existing open-source libraries/repositories rather than custom implementations. is verified by an automated test"
+        }
+      ]
+    },
+    {
+      "id": "req-012-ac1",
+      "type": "functional",
+      "source": "inferred",
+      "priority": "should",
+      "statement": "Acceptance: The codebase integrates recognized open-source libraries (e.g., Apache Tika/PDFBox, an indexing engine, ClamAV) for these capabilities; no from-scratch reimplementations.",
+      "confidence": 0.6,
+      "approval_status": "pending",
+      "acceptance_criteria": [
+        {
+          "id": "ac-24-1",
+          "statement": "Acceptance: The codebase integrates recognized open-source libraries (e.g., Apache Tika/PDFBox, an indexing engine, ClamAV) for these capabilities; no from-scratch reimplementations. is verified by an automated test"
+        }
+      ]
+    }
+  ],
+  "open_questions": [],
+  "schema_version": "1.1",
+  "target_chassis": {
+    "orm": "drizzle",
+    "name": "reforge-golden-stack",
+    "runtime": "node",
+    "styling": "tailwind",
+    "database": "PostgreSQL 15 (users, roles, sessions, API tokens, document metadata) via Prisma ORM",
+    "language": "typescript",
+    "framework": "Fastify (REST API layer, plugins, schema validation)",
+    "validation": "zod for request/schema validation, file-type for magic-byte MIME sniffing",
+    "allowed_orms": [
+      "drizzle"
+    ],
+    "ui_primitives": "radix-shadcn",
+    "package_manager": "npm",
+    "allowed_css_frameworks": [
+      "tailwind"
+    ],
+    "allowed_http_frameworks": [
+      "nextjs-app-router",
+      "Fastify (REST API layer, plugins, schema validation)"
+    ],
+    "allowed_validation_libraries": [
+      "zod"
+    ]
+  },
+  "target_license": "PROPRIETARY",
+  "canonical_schema": {
+    "orm": "drizzle",
+    "database": "postgresql",
+    "entities": [
+      {
+        "name": "User",
+        "table": "user",
+        "fields": [
+          {
+            "name": "id",
+            "type": "string",
+            "nullable": false,
+            "description": ""
+          },
+          {
+            "name": "email",
+            "type": "string | null",
+            "nullable": true,
+            "description": ""
+          },
+          {
+            "name": "displayName",
+            "type": "string",
+            "nullable": false,
+            "description": ""
+          },
+          {
+            "name": "createdAt",
+            "type": "string",
+            "nullable": false,
+            "description": ""
+          }
+        ],
+        "repository_interface": "UserRepository"
+      },
+      {
+        "name": "Session",
+        "table": "session",
+        "fields": [
+          {
+            "name": "id",
+            "type": "string",
+            "nullable": false,
+            "description": ""
+          },
+          {
+            "name": "createdAt",
+            "type": "string",
+            "nullable": false,
+            "description": ""
+          },
+          {
+            "name": "updatedAt",
+            "type": "string",
+            "nullable": false,
+            "description": ""
+          }
+        ],
+        "repository_interface": "SessionRepository"
+      },
+      {
+        "name": "AuditEvent",
+        "table": "audit_event",
+        "fields": [
+          {
+            "name": "id",
+            "type": "string",
+            "nullable": false,
+            "description": ""
+          },
+          {
+            "name": "createdAt",
+            "type": "string",
+            "nullable": false,
+            "description": ""
+          },
+          {
+            "name": "updatedAt",
+            "type": "string",
+            "nullable": false,
+            "description": ""
+          }
+        ],
+        "repository_interface": "AuditEventRepository"
+      }
+    ],
+    "repository_ports": [
+      "UserRepository",
+      "SessionRepository",
+      "AuditEventRepository"
+    ],
+    "migration_strategy": "generated"
+  },
+  "module_dependencies": []
+}
